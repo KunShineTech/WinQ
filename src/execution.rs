@@ -1,5 +1,5 @@
 //! One immutable plan, one approval per step, no automatic retries.
-use crate::{plan, Step};
+use crate::{notes::Snapshot, plan, Step};
 use serde::Serialize;
 use std::time::{Duration, Instant};
 
@@ -28,6 +28,7 @@ pub struct Session {
     index: usize,
     expires: Instant,
     phase: Phase,
+    state: Snapshot,
 }
 
 impl Session {
@@ -38,12 +39,14 @@ impl Session {
             index: 0,
             expires: now + TTL,
             phase: Phase::Review,
+            state: Snapshot::default(),
         })
     }
     pub fn id(&self) -> u32 {
         self.id
     }
     pub fn stop(&mut self) {
+        self.state = Snapshot::default();
         self.phase = Phase::Stopped;
         self.steps.clear();
     }
@@ -91,7 +94,28 @@ impl Session {
         self.phase = Phase::Pending(now + Duration::from_millis(wait.into()));
         Ok(step)
     }
-    pub fn confirm(
+    pub fn verify_result(
+        &mut self,
+        id: u32,
+        index: usize,
+        focused: bool,
+        actual: Snapshot,
+        now: Instant,
+    ) -> Result<Option<Review>, String> {
+        self.check(id, index, focused, now)?;
+        if !self.state.verify(&self.steps[index], &actual) {
+            self.stop();
+            return Err("复核不符或未产生预期效果，已停止，不会重试".into());
+        }
+        let next = self.confirm(id, index, focused, true, now)?;
+        self.state = if next.is_some() {
+            actual
+        } else {
+            Snapshot::default()
+        };
+        Ok(next)
+    }
+    fn confirm(
         &mut self,
         id: u32,
         index: usize,

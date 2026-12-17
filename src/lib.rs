@@ -1,5 +1,6 @@
 //! WinQ's deterministic preview engine. No OS input or network access.
 pub mod execution;
+pub mod notes;
 use serde::Serialize;
 
 pub const MAX_STEPS: usize = 8;

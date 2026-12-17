@@ -9,7 +9,7 @@ const save = {kind:"key",title:"按键",detail:"Enter"};
 const wait = {kind:"wait",title:"等待",detail:"500 ms",duration_ms:500};
 function page(steps) {
   const elements=new Map(), calls=[], events={}, timers=[];
-  const item=()=>({value:"",style:{},classList:{toggle(){}},parentElement:{classList:{toggle(){}}},
+  const item=()=>({value:"",hidden:true,scrollTop:0,style:{},classList:{toggle(){}},parentElement:{classList:{toggle(){}}},
     addEventListener(){}, children:[],prepend(row){this.children.unshift(row)},append(row){this.children.push(row)}});
   const get=id=>{if(!elements.has(id))elements.set(id,item());return elements.get(id)};
   const view=i=>i<steps.length?{id:1,index:i,total:steps.length,remaining_ms:120000,step:steps[i]}:null;
@@ -18,7 +18,7 @@ function page(steps) {
     if(name==="lab_review")return view(0);
     if(name==="lab_approve")return steps[args.index];
     if(name==="lab_confirm"){
-      if(!args.changed)throw Error("未确认");
+      if(!args.actual)throw Error("未确认");
       return view(args.index+1);
     }
   };
@@ -26,7 +26,7 @@ function page(steps) {
     window:{__TAURI__:{core:{invoke}},addEventListener:(key,fn)=>{events[key]=fn}},
     document:{hasFocus:()=>true,hidden:false,getElementById:get,querySelector:get,
       createElement:item,addEventListener:(key,fn)=>{events[key]=fn}},
-    performance:{now:()=>10},setInterval:()=>1,clearInterval(){},
+    requestAnimationFrame:fn=>fn(),performance:{now:()=>10},setInterval:()=>1,clearInterval(){},
     setTimeout:(fn,ms)=>{if(ms===400)fn();else timers.push(fn)}
   });
   vm.runInContext(code,context);

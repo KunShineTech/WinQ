@@ -45,6 +45,7 @@ pub async fn open_lab(window: WebviewWindow, input: String) -> Result<(), String
     if window.label() != "main" {
         return Err("仅可从工作台打开".into());
     }
+    winq::notes::forecast(&winq::plan(&input)?)?;
     let app = window.app_handle();
     let state = app.state::<Lab>();
     let id = state.serial.fetch_add(1, Ordering::Relaxed) + 1;
@@ -125,11 +126,11 @@ pub fn lab_confirm(
     state: State<'_, Lab>,
     id: u32,
     index: usize,
-    changed: bool,
+    actual: winq::notes::Snapshot,
 ) -> Result<Option<Review>, String> {
     let focused = foreground(&window);
     state.with(&window, |s| {
-        s.confirm(id, index, focused, changed, Instant::now())
+        s.verify_result(id, index, focused, actual, Instant::now())
     })
 }
 #[tauri::command]

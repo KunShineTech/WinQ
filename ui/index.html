@@ -7,7 +7,7 @@
 </head>
 <body>
 <header><strong><svg width="36" height="36" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#163c39"/><path fill="#8ef1cf" d="M7 17L56 12 38 52 30 35 45 22 24 30Z"/></svg>WinQ <span>羽令</span></strong>
-<div class="tag">●　本地听写 · v0.5</div></header>
+<div class="tag">●　计划预检 · v0.7</div></header>
 <main>
 <section>
 <div class="row"><h1>指令工作台</h1><button id="openPlanner">目标规划</button></div><p>每行一个动作，也可以用分号分隔。</p>
@@ -18,6 +18,8 @@
 <p>点击 500 320　·　移动 200 100<br>输入 文本　·　等待 300（100–5000 毫秒）<br>向上滚动　·　向下滚动<br>按键 Enter / Tab / Esc / Ctrl+C / Ctrl+V</p></details>
 <div id="error" role="alert"></div>
 <div class="actions"><button id="run">▷　开始预演</button><button id="stop" disabled>停止　Esc</button></div>
+<div id="preflight" hidden role="status"></div>
+<button id="recheck" hidden>画面已变更 · 核对后确认沿用坐标</button>
 <button id="lab" disabled>打开隔离测试　↗</button>
 <footer>Ctrl + Enter 开始　 ·　 每次最多 8 步</footer>
 </section>
@@ -54,9 +56,11 @@
 <label for="model" id="modelLabel">模型 ID</label>
 <input id="model" placeholder="填写 ollama list 中的模型名" autocomplete="off">
 <label class="consent"><input type="checkbox" id="attach"><span id="imageHint"></span></label>
+<figure id="attachment" hidden><img id="outgoing" alt="本次将发送的 JPEG"><figcaption id="sizeInfo"></figcaption></figure>
 <p id="destination"></p></div>
 <button id="generate">生成候选计划</button>
 <p id="feedback" role="status"></p>
+<div id="forecast" hidden></div>
 <ol id="draft"></ol>
 <div class="actions"><button id="cancelPlan">关闭</button><button id="adopt" disabled>采用并替换指令</button></div>
 </dialog>

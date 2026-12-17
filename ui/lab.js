@@ -28,9 +28,16 @@ function explain(s) {
     "Ctrl+C":"复制本字段到窗口内部缓冲区","Ctrl+V":"将内部缓冲区追加到本字段"}[s.detail];
 }
 
+function readResult(){
+  const list=by("notes"), dot=by("dot");
+  return {field,title:by("title").value,body:by("body").value,clipboard:privateCopy,
+    saved:Array.from(list.children).slice(0,saved).map(row=>row.textContent),
+    dot:dot.hidden?null:[dot.style.left,dot.style.top].map(v=>Math.round(parseFloat(v)*10)),
+    scroll:Math.round(list.scrollTop*100)};
+}
+
 function fingerprint() {
-  return JSON.stringify([field,by("title").value,by("body").value,privateCopy,saved,
-    by("notes").scrollTop,by("dot").hidden,by("dot").style.cssText]);
+  return JSON.stringify(readResult());
 }
 
 // Only modifies controls owned by this document. No keyboard injection, OS clipboard or network.
@@ -138,18 +145,21 @@ async function approve(event) {
       checkTarget();
       if (before!==fingerprint()) throw new Error("等待期间目标已改变。");
     }
-    const changed=waiting || applyLocal(action);
+    if(!waiting && !applyLocal(action)) throw Error("没有产生预期效果，已停止，不会重试。");
+    by("message").textContent="正在复核便签状态…";
     const after=fingerprint();
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     checkTarget();
-    const next=await callLab("lab_confirm",{id,index,changed});
+    if(after!==fingerprint()) throw Error("画面更新期间结果发生变化，已停止。");
+    const next=await callLab("lab_confirm",{id,index,actual:readResult()});
     checkTarget();
-    if (!changed || after!==fingerprint()) throw new Error("结果已变化，请重新检查。");
+    if (after!==fingerprint()) throw new Error("结果已变化，请重新检查。");
     const row=document.createElement("li");
-    row.textContent=(index+1)+"　"+step.title+" · "+step.detail;
+    row.textContent=(index+1)+"　"+step.title+" · "+step.detail+"　✓ 已复核";
     by("history").append(row);
     by("history").scrollTop=by("history").scrollHeight;
     by("done").textContent=(index+1)+" 步已确认";
-    if (!next) return finish("全部动作已确认。",true);
+    if (!next) return finish("全部动作已复核，已保存 "+saved+" 条便签。",true);
     await pause(400);
     checkTarget();
     showReview(next);

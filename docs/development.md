@@ -128,4 +128,26 @@ cargo test --locked --manifest-path planner/Cargo.toml live_compatible -- --igno
 
 开发验证还需 Node.js、Windows PowerShell、System.Speech 中文识别与中文语音合成。改动内嵌脚本后重新构建桌面包。运行 `.\scripts\check.ps1` 通过格式、Clippy、Release、核心 13 项、规划器 10 项、前端 9 项和隐藏桌面 56 个断言。仅使用自建测试窗口和合成音频。
 
-默认跳过真实服务测试。另运行 `cargo test --locked --manifest-path planner/Cargo.toml live_compatible -- --ignored --nocapture`，连接 192.168.2.179:1234 时 TCP 超时（3 秒）。本轮未验证 qwen/qwen4-35b-a3b 的真实推理能力。后续见[验收清单](verification.md)。
+默认跳过真实服务测试。另运行 `cargo test --locked --manifest-path planner/Cargo.toml live_compatible -- --ignored --nocapture`，连接 旧局域网地址时 TCP 超时（3 秒）。本轮未验证 qwen/qwen4-35b-a3b 的真实推理能力。后续见[验收清单](verification.md)。
+
+## OpenAI 兼容服务外部配置
+
+[配置加载器](../planner/src/config.rs)从可执行文件旁读取 [openai.json](../openai.json)，不依赖启动时的工作目录。运行 scripts/check.ps1 会把项目根配置复制到 target/release 进行桌面测试。若直接 cargo build，请手动将配置与可执行文件一起部署。规划器单元测试和显式联网测试读取项目根配置。
+
+新地址的本机模拟请求测试通过，覆盖 POST 路径、模型和生成参数。真实局域网请求在连接阶段超时，尚未收到 HTTP 响应。
+
+## v0.6.0 · 视觉规划与执行复核
+
+首次真实文字测试出现多余正文。调整系统提示，要求只写用户指定的内容，并用最终预计保存内容作为验收条件。规划器新增固定蓝色 JPEG 测试，测试不读取当前桌面。以下命令会向 openai.json 指定的服务提交两次合成请求。
+
+```powershell
+cargo test --locked --manifest-path planner/Cargo.toml --target-dir target live_ -- --ignored --nocapture --test-threads=1
+```
+
+在 192.168.3.236:1234 使用 qwen/qwen4-35b-a3b，两项测试共 7.06 秒。标题用例返回「点击 500 250、输入 WinQ 测试、按键 Enter」，图片用例对应「输入 蓝色」。仅代表本轮两个样本。新增预测与复核机制见[架构决策](architecture.md)和[执行协议](execution.md)。
+
+## v0.7.0 · 预检与附图生命周期
+
+将候选预测扩展至工作台，区分语法错误和便签执行错误。桌面宿主在创建窗口前独立预检。附图改为勾选时生成，预览与提交复用同一份数据。工作台在画面变化后提醒确认现有坐标。边界和复现示例见[预检与复核](review.md)。
+
+运行 scripts/check.ps1 通过格式、Clippy、Release、核心 18 项、规划器 11 项、前端 11 项和隐藏桌面 61 个阶段。另按上一节命令运行真实局域网测试，文字和纯色 JPEG 两项共 5.25 秒，均返回预期的三步计划。两次运行不能作为性能对比。未使用真人麦克风、真实业务窗口或系统输入注入，实际前台审批仍需人工验收。

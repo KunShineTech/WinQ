@@ -69,3 +69,27 @@ test("frame signature distinguishes sample changes",()=>{
   assert.equal(p.run("const f=new ArrayBuffer(36); const h=signature(f); h===signature(f)"),true);
   assert.equal(p.run("new Uint8Array(f)[24]=255; h!==signature(f)"),true);
 });
+
+test("changed frame invalidates a prepared JPEG before network use",async()=>{
+  const p=page();
+  p.el("attach").checked=true;
+  p.run('observed={}; attachment={frame:revision,data:"jpeg"}; revision++');
+  await p.run("generatePlan()");
+  assert.equal(p.messages.length,0);
+  assert.equal(p.run("attachment"),null);
+  assert.match(p.el("feedback").textContent,/失效/);
+});
+
+test("the prepared JPEG is used for exactly one request",async()=>{
+  const p=page();
+  p.el("attach").checked=true;
+  p.run('observed={}; attachment={frame:revision,data:"jpeg"}');
+  const job=p.run("generatePlan()");
+  assert.equal(p.messages[0].args.request.image,"jpeg");
+  assert.equal(p.el("attachment").hidden,true);
+  assert.equal(p.run("attachment"),null);
+  p.messages[0].send({id:0});await job;
+  const next=p.run("generatePlan()");
+  assert.equal(p.messages[1].args.request.image,null);
+  p.messages[1].send({id:0});await next;
+});

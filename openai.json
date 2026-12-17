@@ -1,0 +1,11 @@
+{
+  "method": "POST",
+  "endpoint": "http://192.168.3.236:1234/v1/chat/completions",
+  "model": "qwen/qwen4-35b-a3b",
+  "temperature": 0,
+  "max_tokens": 2048,
+  "stream": false,
+  "response_format": "json_schema",
+  "connect_timeout_seconds": 3,
+  "timeout_seconds": 120
+}

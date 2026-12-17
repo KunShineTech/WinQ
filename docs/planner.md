@@ -1,4 +1,4 @@
-# 目标规划与模型接入 · v0.5.0
+# 目标规划与模型接入 · v0.7.0
 
 [文档索引](README.md) · [Rust 规划器](../planner/src/lib.rs) · [前端](../ui/planner.js) · [审批协议](execution.md) · [验收清单](verification.md)
 
@@ -6,11 +6,21 @@ WinQ 可以将一句目标转换成可编辑的候选指令。**生成、采用�
 
 ## 默认连接 · OpenAI 兼容服务
 
-目标规划默认选中「OpenAI 兼容 · 局域网」。只有点击「生成候选计划」才提交请求。地址和模型在本次构建中固定，切换来源或关闭对话框会取消附图勾选。
+目标规划默认选中「OpenAI 兼容 · 局域网」。只有点击「生成候选计划」才提交请求。地址和模型由 [openai.json](../openai.json) 提供，切换来源或关闭对话框会取消附图勾选。
+
+### 修改连接
+
+使用 UTF-8 编辑 WinQ.exe 同目录的 [openai.json](../openai.json)，保存后退出并重新启动 WinQ。首次打开目标规划时 Rust 读取并缓存配置，界面和请求共用同一份数据。配置缺失或无效时会提示错误，仍可切换离线示例或 Ollama。请核对界面中显示的目的地再发送。
+
+- endpoint 填写完整 HTTP 地址，使用局域网私有或回环 IPv4，路径为 /v1/chat/completions。model 填写服务实际提供的模型 ID。
+- temperature 范围 0–2，max_tokens 范围 1–65536。connect_timeout_seconds 和 timeout_seconds 分别控制连接和总超时，单位为秒，须满足 1 ≤ 连接超时 ≤ 总超时 ≤ 600。
+- 当前解析器要求 method 为 POST、stream 为 false、response_format 为 json_schema。配置文件中不需要密钥，不支持未知字段。
+
+### 随附配置
 
 | 参数 | 配置 |
 |---|---|
-| 请求 | `POST http://192.168.2.179:1234/v1/chat/completions` |
+| 请求 | `POST http://192.168.3.236:1234/v1/chat/completions` |
 | 模型 ID | `qwen/qwen4-35b-a3b` |
 | 请求格式 | application/json，非流式，temperature 0，max_tokens 2048，response_format 为 json_schema |
 | 凭据 | 未配置 API Key，不发送 Authorization 请求头 |
@@ -96,3 +106,5 @@ Ollama 请求使用其 [Chat 接口](https://docs.ollama.com/api/chat)，关闭�
 | 结果没有描述当前画面 | 检查是否勾选对应图片、是否支持视觉。静态快照需手动更新 |
 
 这是单轮规划器。它不把执行结果自动反馈到模型，也不会循环调用模型直到完成。扩展新来源时，在 Rust 端明确传输目的地和超时策略，将结果交给同一解析器，并补充拒绝、取消和隐私默认值测试。
+
+附图仅在用户勾选时编码。提交使用本次预览对应的同一份 JPEG，版本不符时阻断请求。详见[预检与复核](review.md)。

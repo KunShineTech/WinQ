@@ -74,3 +74,10 @@ ol{height:clamp(120px,20vh,280px)}
 #planner #voiceInfo.listening{color:#9c3821}
 #board.live{outline:2px solid #21a682;cursor:default}
 @media(max-width:900px){#picker:not([hidden]){flex-wrap:wrap}#windows{flex-basis:100%}}
+#forecast{padding:12px 14px;border-left:3px solid #13836b;background:#edf8f4;white-space:pre-wrap;overflow-wrap:anywhere;max-height:122px;overflow:auto;font-size:14px;line-height:1.65;color:#12594a}
+#preflight,#recheck{font-size:13px;line-height:1.55;margin-top:10px}
+#preflight{white-space:pre-wrap;overflow-wrap:anywhere;background:#edf8f4;color:#12594a;padding:10px 12px;border-radius:9px;max-height:108px;overflow:auto}
+#preflight.warn,#recheck{background:#fff2df;color:#914414}
+#attachment{margin:10px 0;padding:10px;background:#edf5f2;border-radius:10px}
+#outgoing{display:block;width:100%;max-height:180px;object-fit:contain}
+#sizeInfo{font-size:12px;margin-top:6px;color:#43625a;text-align:center}

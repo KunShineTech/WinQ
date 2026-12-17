@@ -40,7 +40,23 @@ function list() {
   }));
 }
 
+function forecastText({notes,title,body}){
+  const lines=notes.map(note=>note.replace(/^已保存 /,"预计保存 "));
+  if(title) lines.push("未保存标题　"+title);
+  if(body) lines.push("未保存正文　"+body);
+  return lines.join("\n") || "预计不会保存便签";
+}
+
+el("recheck").onclick=()=>{
+  if(el("recheck").disabled || el("recheck").hidden)return;
+  reviewedFrame=revision;
+  observationControls(running);
+};
+
 async function refresh() {
+  if(!el("input").value.trim())reviewedFrame=revision;
+  el("preflight").hidden=true;
+  blockedPlan=false;
   const token = ++version;
   const input = el("input").value;
   plan = [];
@@ -51,9 +67,15 @@ async function refresh() {
   el("status").textContent = input.trim() ? "校验中" : "等待指令";
   if (!input.trim()) return;
   try {
-    const result = await window.__TAURI__.core.invoke("preview",{input});
+    const [result,prediction] = await window.__TAURI__.core.invoke("inspect_plan",{input});
     if (version !== token) return;
     plan = result;
+    if(!plan.some(s=>s.point))reviewedFrame=revision;
+    blockedPlan=!!prediction.Err;
+    const panel=el("preflight");
+    panel.hidden=false;
+    panel.classList.toggle("warn",blockedPlan);
+    panel.textContent=blockedPlan?"仅可预演 · "+prediction.Err:forecastText(prediction.Ok);
     list();
     controls(false);
     el("status").textContent = plan.length + " 步 · 就绪";
@@ -110,6 +132,7 @@ function stop() {
 
 function fill(value) {
   if (running) return;
+  if(!el("input").value.trim() || !value.startsWith(el("input").value))reviewedFrame=revision;
   el("input").value = value;
   return refresh();
 }

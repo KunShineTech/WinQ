@@ -57,7 +57,7 @@ fn unsafe_or_unstructured() {
 #[test]
 fn private_by_default() {
     let mut r = req();
-    let payload = payload(&r);
+    let payload = payload(&r, None);
     assert!(payload["messages"][1].get("images").is_none());
     assert!(payload.get("tools").is_none());
     for m in ["x:cloud", "https://example.com", "", "a b"] {
@@ -80,6 +80,8 @@ fn server(body: String, delay: u64) -> String {
         let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
         let mut stream = std::io::BufReader::new(&mut s);
         let mut length = 0;
+        let mut request_line = String::new();
+        std::io::BufRead::read_line(&mut stream, &mut request_line).unwrap();
         loop {
             let mut line = String::new();
             if std::io::BufRead::read_line(&mut stream, &mut line).unwrap_or_default() == 0 {
@@ -92,8 +94,19 @@ fn server(body: String, delay: u64) -> String {
                 length = value.trim().parse().unwrap();
             }
         }
-        if stream.read_exact(&mut vec![0u8; length]).is_err() {
+        let mut bytes = vec![0u8; length];
+        if stream.read_exact(&mut bytes).is_err() {
             return;
+        }
+        if request_line.contains("/v1/chat/completions") {
+            assert_eq!(request_line.trim(), "POST /v1/chat/completions HTTP/1.1");
+            let v: Value = serde_json::from_slice(&bytes).unwrap();
+            let c = config().unwrap();
+            assert_eq!(v["model"], c.model);
+            assert_eq!(v["temperature"], c.temperature);
+            assert_eq!(v["max_tokens"], c.max_tokens);
+            assert_eq!(v["stream"], c.stream);
+            assert_eq!(v["response_format"]["type"], c.response_format);
         }
         thread::sleep(Duration::from_millis(delay));
         if body.is_empty() {
@@ -110,7 +123,7 @@ fn reply() -> Value {
 async fn visual_round_trip() {
     let mut r = req();
     r.image = Some("/9j/AA==".into());
-    assert_eq!(payload(&r)["messages"][1]["images"][0], "/9j/AA==");
+    assert_eq!(payload(&r, None)["messages"][1]["images"][0], "/9j/AA==");
     let url = server(reply().to_string(), 0);
     assert_eq!(
         Planner::default()
@@ -196,7 +209,7 @@ async fn redirect_is_not_followed() {
 fn compatible() -> Request {
     Request {
         provider: "openai".into(),
-        model: COMPAT_MODEL.into(),
+        model: config().unwrap().model.clone(),
         ..req()
     }
 }
@@ -204,23 +217,24 @@ fn compatible() -> Request {
 #[test]
 fn compatible_payload() {
     let mut r = compatible();
-    let v = payload(&r);
-    assert_eq!(v["model"], "qwen/qwen4-35b-a3b");
+    let v = payload(&r, Some(config().unwrap()));
+    assert_eq!(v["model"], config().unwrap().model);
     assert_eq!(v["messages"][1]["content"], r.goal);
     assert_eq!(v["response_format"]["type"], "json_schema");
     r.image = Some("/9j/AA==".into());
     assert_eq!(
-        payload(&r)["messages"][1]["content"][1]["image_url"]["url"],
+        payload(&r, Some(config().unwrap()))["messages"][1]["content"][1]["image_url"]["url"],
         "data:image/jpeg;base64,/9j/AA=="
     );
-    r.model = "other".into();
+    r.model.push_str("-other");
     assert!(validate(&r).is_err());
 }
 
 #[tokio::test]
 async fn compatible_response() {
     let mut reply = json!({"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"{\"steps\":[\"输入 你好\"]}"}}]});
-    let run = |value: &Value| server(value.to_string(), 0);
+    let run =
+        |value: &Value| server(value.to_string(), 0).replace("/api/chat", "/v1/chat/completions");
     let p = Planner::default();
     let t = Duration::from_secs(3);
     assert_eq!(
@@ -243,4 +257,47 @@ async fn live_compatible() {
     };
     let plan = Planner::default().propose(r).await.unwrap();
     println!("Validated: {:?}", plan.steps);
+    assert_eq!(plan.forecast.notes, ["已保存 1　WinQ 测试"]);
+}
+
+#[test]
+fn config_validation() {
+    let mut v = json!(config().unwrap());
+    v["endpoint"] = json!("http://127.0.0.1:8080/v1/chat/completions");
+    v["model"] = json!("test/model");
+    v["max_tokens"] = json!(123);
+    let c = config::parse_config(&v.to_string()).unwrap();
+    let body = payload(&compatible(), Some(&c));
+    assert_eq!(body["model"], "test/model");
+    assert_eq!(body["max_tokens"], 123);
+    for (k, value) in [
+        ("endpoint", json!("http://8.8.8.8/v1/chat/completions")),
+        ("stream", json!(true)),
+        ("method", json!("GET")),
+        ("timeout_seconds", json!(0)),
+        ("model", json!("")),
+        ("extra", json!(0)),
+    ] {
+        let mut bad = v.clone();
+        bad[k] = value;
+        assert!(config::parse_config(&bad.to_string()).is_err());
+    }
+}
+
+#[tokio::test]
+#[ignore = "explicit LAN vision check with a synthetic solid-color JPEG"]
+async fn live_visual() {
+    let r = Request {
+        goal: "识别附图的主色。用中文颜色名称作为便签标题，输入后按 Enter 保存。".into(),
+        image: Some(include_str!("blue.jpg.b64").trim().into()),
+        ..compatible()
+    };
+    let p = Planner::default().propose(r).await.unwrap();
+    println!("Validated: {:?}", p.steps);
+    assert!(p
+        .steps
+        .iter()
+        .any(|s| s.starts_with("输入 ") && s.contains('蓝')));
+    assert_eq!(p.steps.last().unwrap(), "按键 Enter");
+    assert!(p.forecast.notes.len() == 1 && p.forecast.notes[0].contains("蓝"));
 }

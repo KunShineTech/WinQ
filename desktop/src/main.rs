@@ -7,6 +7,14 @@ mod voice;
 use winq_planner::{Candidate, Planner, Request};
 
 #[tauri::command]
+fn openai_config(window: tauri::WebviewWindow) -> Result<&'static winq_planner::Config, String> {
+    if window.label() != "main" {
+        return Err("仅工作台可读取模型配置".into());
+    }
+    winq_planner::config()
+}
+
+#[tauri::command]
 async fn propose(
     window: tauri::WebviewWindow,
     planner: tauri::State<'_, Planner>,
@@ -26,6 +34,14 @@ fn cancel_plan(window: tauri::WebviewWindow, planner: tauri::State<'_, Planner>,
     if window.label() == "main" {
         planner.cancel(id);
     }
+}
+
+type Inspection = (Vec<winq::Step>, Result<winq::notes::Forecast, String>);
+#[tauri::command]
+fn inspect_plan(input: String) -> Result<Inspection, String> {
+    let steps = winq::plan(&input)?;
+    let prediction = winq::notes::forecast(&steps);
+    Ok((steps, prediction))
 }
 
 #[tauri::command]
@@ -82,6 +98,8 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             preview,
+            inspect_plan,
+            openai_config,
             propose,
             cancel_plan,
             smoke_result,

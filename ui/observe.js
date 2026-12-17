@@ -2,6 +2,7 @@
 // A still image has its own pixel grid. Only a window frame has a desktop origin.
 let observed = null, revision = 0, acquiring = false, marker = [500,500];
 let watchSession=null;
+let reviewedFrame=0, blockedPlan=false;
 const invokeObservation = (name,args) => window.__TAURI__.core.invoke(name,args);
 const idleHint = "点击画布添加坐标，范围 0–1000。仅预演。";
 
@@ -38,7 +39,10 @@ function observationControls(active) {
   if(watchSession) el("release").textContent="停止并保留";
   el("windows").disabled=active || acquiring;
   el("run").disabled=active || acquiring || !el("picker").hidden || !plan.length;
-  el("lab").disabled=el("run").disabled;
+  const stale=reviewedFrame!==revision && plan.some(s=>s.point);
+  el("recheck").hidden=!stale || blockedPlan;
+  el("recheck").disabled=el("run").disabled;
+  el("lab").disabled=el("run").disabled || blockedPlan || stale;
   el("openPlanner").disabled=active || acquiring || !el("picker").hidden;
 }
 

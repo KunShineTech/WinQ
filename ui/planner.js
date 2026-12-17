@@ -1,12 +1,14 @@
 "use strict";
 const dialog = el("planner");
 let ollamaName="";
-const lanModel="qwen/qwen4-35b-a3b";
+let lanConfig=null,configError="";
 let sequence=0, pendingId=null, candidate=null, expiryTimer;
 
 function invalidateDraft(message="") {
   clearTimeout(expiryTimer);
   candidate=null;
+  el("forecast").hidden=true;
+  el("forecast").textContent="";
   el("draft").replaceChildren();
   el("adopt").disabled=true;
   el("feedback").textContent=message;
@@ -19,14 +21,14 @@ function optionsChanged() {
   el("voiceInfo").textContent=local || lan ? voiceHelp : "本地听写支持「记下」加内容或「浏览便签」。点击后开启麦克风。";
   if(!el("model").readOnly) ollamaName=el("model").value;
   el("model").readOnly=lan;
-  el("model").value=lan?lanModel:ollamaName;
+  el("model").value=lan?(lanConfig?.model || ""):ollamaName;
   el("modelLabel").textContent=lan?"模型 ID":"本机已安装的模型名";
   el("localOptions").hidden=!(local || lan);
   el("offlineOptions").hidden=local || lan;
   el("destination").textContent=lan
-    ?"点击生成后，目标及本次勾选的画面将通过明文 HTTP 发送到 192.168.2.179:1234。"
+    ?(lanConfig?"点击生成后，目标及本次勾选的画面将通过明文 HTTP 发送到 "+lanConfig.endpoint+"。":configError)
     :"目标及勾选的画面将发送至 127.0.0.1:11434。请确认本机服务可信。";
-  el("attach").checked=false;
+  clearAttachment();
   el("attach").disabled=!observed;
   el("imageHint").textContent=observed ? "附上当前画面（仅此次）" : "未加载画面，可先导入或采样";
 }
@@ -47,9 +49,34 @@ function closePlanner() {
   if (id!==null) invokeObservation("cancel_plan",{id}).catch(()=>{});
   invalidateDraft();
   busyPlanner(false);
-  el("attach").checked=false;
+  clearAttachment();
   el("goal").value="";
   dialog.close();
+}
+
+let attachment=null;
+function clearAttachment(){
+  attachment=null;
+  el("attach").checked=false;
+  el("attachment").hidden=true;
+  el("outgoing").removeAttribute?.("src");
+  el("sizeInfo").textContent="";
+}
+
+function prepareAttachment(){
+  invalidateDraft();
+  if(!el("attach").checked || !observed || el("provider").value==="demo")return clearAttachment();
+  try{
+    const data=jpgFrame();
+    if(data.length>2000000)throw Error("图片过大，请缩小后再试。");
+    attachment={data,frame:revision};
+    el("outgoing").src="data:image/jpeg;base64,"+data;
+    el("sizeInfo").textContent="本次附图 · JPEG · "+Math.ceil(data.length*0.75/1024)+" KiB · 画面 #"+revision;
+    el("attachment").hidden=false;
+  }catch(e){
+    clearAttachment();
+    invalidateDraft(String(e.message||e));
+  }
 }
 
 function jpgFrame() {
@@ -72,17 +99,22 @@ async function generatePlan() {
   const goal=el("goal").value.trim();
   if(!goal) return invalidateDraft("请先填写目标。");
   const provider=el("provider").value;
-  const useImage=provider!=="demo" && observed && el("attach").checked;
-  el("attach").checked=false;
+  if(provider==="openai" && configError) return invalidateDraft(configError);
+  const useImage=provider!=="demo" && el("attach").checked;
+  const image=useImage && observed && attachment?.frame===revision?attachment.data:null;
+  clearAttachment();
+  if(useImage && !image)return invalidateDraft("附图已失效，请重新勾选并核对预览。");
   const id=++sequence;
   pendingId=id;
   busyPlanner(true);
   invalidateDraft(useImage?"正在发送目标与当前画面…":"正在生成候选计划…");
   try {
-    const request={id,frame:revision,provider,goal,model:el("model").value.trim(),image:useImage?jpgFrame():null};
+    const request={id,frame:revision,provider,goal,model:el("model").value.trim(),image};
     const result=await invokeObservation("propose",{request});
     if(pendingId!==id || !dialog.open) return;
     if(result.id!==id || result.frame!==revision) return invalidateDraft("画面或请求已变化，请重新生成。");
+    el("forecast").textContent=forecastText(result.forecast);
+    el("forecast").hidden=false;
     candidate={...result,expires:performance.now()+120000};
     el("draft").replaceChildren(...result.steps.map((line,i)=>{
       const row=document.createElement("li");
@@ -99,7 +131,12 @@ async function generatePlan() {
   }
 }
 
-el("openPlanner").onclick=()=>{
+el("openPlanner").onclick=async ()=>{
+  if(!lanConfig && !configError){
+    try {lanConfig=await invokeObservation("openai_config")}
+    catch(e){configError=String(e.message||e)+"。请修正配置后重启 WinQ。"}
+  }
+  if(dialog.open)return;
   if(running || acquiring || !el("picker").hidden) return;
   el("provider").value="openai";
   optionsChanged();
@@ -108,7 +145,8 @@ el("openPlanner").onclick=()=>{
   el("goal").focus();
 };
 el("provider").onchange=optionsChanged;
-for(const id of ["goal","model","attach"]) el(id).oninput=()=>invalidateDraft();
+el("attach").oninput=prepareAttachment;
+for(const id of ["goal","model"]) el(id).oninput=()=>invalidateDraft();
 dialog.querySelectorAll("[data-goal]").forEach(b=>b.onclick=()=>{
   el("goal").value=b.dataset.goal;
   invalidateDraft();
@@ -151,7 +189,7 @@ async function speakGoal(){
   pendingId=null;
   const id=voiceId=voiceSerial=Math.max(Date.now(),voiceSerial+1);
   invalidateDraft();
-  el("attach").checked=false;
+  clearAttachment();
   voiceControls(true,"正在启动本地听写，请说一句中文。按 Esc 可取消。");
   try{
     if(old!==null)await invokeObservation("cancel_plan",{id:old});

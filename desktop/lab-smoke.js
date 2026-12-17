@@ -11,12 +11,12 @@
     check(await callLab("sources").then(()=>false,()=>true));
     check(await callLab("open_lab",{input:"输入 hi"}).then(()=>false,()=>true));
     const actions=await callLab("preview",{input:"点击 200 100；输入 <b>羽令</b>；按键 Ctrl+C；按键 Tab；按键 Ctrl+V；按键 Enter；向下滚动；向上滚动"});
-    check(applyLocal(actions[0]) && field==="title");
+    check(applyLocal(actions[0]) && field==="title" && readResult().dot.join(",")==="200,100");
     check(!applyLocal(actions[0]));
     check(applyLocal(actions[1]) && by("title").value==="<b>羽令</b>");
     check(applyLocal(actions[2]) && applyLocal(actions[3]) && applyLocal(actions[4]));
     check(by("body").value===by("title").value);
-    check(applyLocal(actions[5]) && !by("notes").firstChild.children.length && saved===1);
+    check(applyLocal(actions[5]) && !by("notes").firstChild.children.length && saved===1 && readResult().saved[0]==="已保存 1　<b>羽令</b> · <b>羽令</b>");
     check(applyLocal(actions[6]) && applyLocal(actions[7]));
     check(!applyLocal(actions[7]));
     check(await callLab("lab_approve",{id:current.id,index:0}).then(()=>false,()=>true));
@@ -26,4 +26,3 @@
   } catch(error) {diagnostic=String(error)+" / "+by("message").textContent+" / "+JSON.stringify(current)}
   finally {await window.__TAURI__.core.invoke("smoke_result",{ok,stage,diagnostic})}
 })();
-
