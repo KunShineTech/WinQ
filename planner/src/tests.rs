@@ -192,3 +192,55 @@ async fn redirect_is_not_followed() {
         .unwrap_err();
     assert!(err.contains("307"), "{err}");
 }
+
+fn compatible() -> Request {
+    Request {
+        provider: "openai".into(),
+        model: COMPAT_MODEL.into(),
+        ..req()
+    }
+}
+
+#[test]
+fn compatible_payload() {
+    let mut r = compatible();
+    let v = payload(&r);
+    assert_eq!(v["model"], "qwen/qwen4-35b-a3b");
+    assert_eq!(v["messages"][1]["content"], r.goal);
+    assert_eq!(v["response_format"]["type"], "json_schema");
+    r.image = Some("/9j/AA==".into());
+    assert_eq!(
+        payload(&r)["messages"][1]["content"][1]["image_url"]["url"],
+        "data:image/jpeg;base64,/9j/AA=="
+    );
+    r.model = "other".into();
+    assert!(validate(&r).is_err());
+}
+
+#[tokio::test]
+async fn compatible_response() {
+    let mut reply = json!({"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"{\"steps\":[\"输入 你好\"]}"}}]});
+    let run = |value: &Value| server(value.to_string(), 0);
+    let p = Planner::default();
+    let t = Duration::from_secs(3);
+    assert_eq!(
+        p.run(compatible(), &run(&reply), t).await.unwrap().steps,
+        ["输入 你好"]
+    );
+    reply["choices"][0]["finish_reason"] = json!("length");
+    assert!(p.run(compatible(), &run(&reply), t).await.is_err());
+    reply["choices"][0]["finish_reason"] = json!("stop");
+    reply["choices"][0]["message"]["tool_calls"] = json!([{"name":"approve"}]);
+    assert!(p.run(compatible(), &run(&reply), t).await.is_err());
+}
+
+#[tokio::test]
+#[ignore = "explicit live LAN test using a synthetic text goal"]
+async fn live_compatible() {
+    let r = Request {
+        goal: "创建便签，标题为 WinQ 测试，然后保存。".into(),
+        ..compatible()
+    };
+    let plan = Planner::default().propose(r).await.unwrap();
+    println!("Validated: {:?}", plan.steps);
+}

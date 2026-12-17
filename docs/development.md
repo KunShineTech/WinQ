@@ -111,3 +111,13 @@ cargo clippy --manifest-path planner/Cargo.toml --locked --release --all-targets
 - 本次未探测到运行中的 Ollama 服务。没有下载模型或把真实截图交给模型。真实推理质量、延迟和本机模型兼容性见[待验收项](verification.md)。
 - 增加新模型来源时，更新 [规划器实现](../planner/src/lib.rs) 的来源校验、协议适配、网络目的地约束和数据说明，再补充测试。不要把模型的原始响应直接传入隔离会话。
 - 生成失败不修改编辑框。排查先区分本机端口、模型名、附图能力、JSON 格式和步骤校验。不要依靠打印原始用户请求或图片定位错误。
+
+## OpenAI 兼容服务配置
+
+本次构建以局域网兼容接口为默认规划来源，保留离线和 Ollama 选项。配置与传输边界见[模型接入](planner.md)。常规检查使用临时回环服务，不向配置的服务器发送请求。另有显式运行的连通性测试，使用固定的测试便签文字，不含图片或用户数据：
+
+```powershell
+cargo test --locked --manifest-path planner/Cargo.toml live_compatible -- --ignored --nocapture
+```
+
+本次实测连接超时，未收到 HTTP 响应。需检查客户端到目标网络的连通性、服务监听地址及端口。尚不能确认服务的认证、模型和结构化输出支持。

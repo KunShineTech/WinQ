@@ -67,7 +67,9 @@
     stage=37;
     const original=get("input").value;
     get("openPlanner").click();
-    stage++; check(get("planner").open && get("provider").value==="demo" && !get("attach").checked);
+    stage++; check(get("planner").open && get("provider").value==="openai" && !get("attach").checked && get("model").readOnly && get("model").value==="qwen/qwen4-35b-a3b" && get("destination").textContent.includes("192.168.2.179:1234"));
+    get("provider").value="demo";
+    get("provider").dispatchEvent(new Event("change"));
     get("goal").value="写便签：计划｜<b>测试</b>";
     await generatePlan();
     stage++; check(get("draft").children.length===5 && !get("draft").querySelector("b"));
@@ -85,13 +87,11 @@
     get("openPlanner").click();
     get("provider").value="ollama";
     get("provider").dispatchEvent(new Event("change"));
-    stage++; check(get("attach").disabled && !get("attach").checked);
+    stage++; check(get("attach").disabled && !get("attach").checked && !get("model").readOnly && !get("model").value);
     get("cancelPlan").click();
     stage++; check(!get("planner").open && get("input").value.includes("测试"));
     await importStill(png);
     get("openPlanner").click();
-    get("provider").value="ollama";
-    get("provider").dispatchEvent(new Event("change"));
     stage++; check(!get("attach").disabled && !get("attach").checked);
     stage++; check(jpgFrame().startsWith("/9j/"));
     get("attach").checked=true;

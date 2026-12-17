@@ -1,5 +1,7 @@
 "use strict";
 const dialog = el("planner");
+let ollamaName="";
+const lanModel="qwen/qwen4-35b-a3b";
 let sequence=0, pendingId=null, candidate=null, expiryTimer;
 
 function invalidateDraft(message="") {
@@ -13,8 +15,16 @@ function invalidateDraft(message="") {
 function optionsChanged() {
   invalidateDraft();
   const local=el("provider").value==="ollama";
-  el("localOptions").hidden=!local;
-  el("offlineOptions").hidden=local;
+  const lan=el("provider").value==="openai";
+  if(!el("model").readOnly) ollamaName=el("model").value;
+  el("model").readOnly=lan;
+  el("model").value=lan?lanModel:ollamaName;
+  el("modelLabel").textContent=lan?"模型 ID":"本机已安装的模型名";
+  el("localOptions").hidden=!(local || lan);
+  el("offlineOptions").hidden=local || lan;
+  el("destination").textContent=lan
+    ?"点击生成后，目标及本次勾选的画面将通过明文 HTTP 发送到 192.168.2.179:1234。"
+    :"目标及勾选的画面将发送至 127.0.0.1:11434。请确认本机服务可信。";
   el("attach").checked=false;
   el("attach").disabled=!observed;
   el("imageHint").textContent=observed ? "附上当前画面（仅此次）" : "未加载画面，可先导入或采样";
@@ -59,7 +69,7 @@ async function generatePlan() {
   const goal=el("goal").value.trim();
   if(!goal) return invalidateDraft("请先填写目标。");
   const provider=el("provider").value;
-  const useImage=provider==="ollama" && observed && el("attach").checked;
+  const useImage=provider!=="demo" && observed && el("attach").checked;
   el("attach").checked=false;
   const id=++sequence;
   pendingId=id;
@@ -88,7 +98,7 @@ async function generatePlan() {
 
 el("openPlanner").onclick=()=>{
   if(running || acquiring || !el("picker").hidden) return;
-  el("provider").value="demo";
+  el("provider").value="openai";
   optionsChanged();
   dialog.showModal();
   el("goal").focus();

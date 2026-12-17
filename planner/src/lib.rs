@@ -1,9 +1,11 @@
-//! Local candidate generation. This crate has no execution or approval interface.
+//! Candidate generation. This crate has no execution or approval interface.
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{sync::Mutex, time::Duration};
 use tokio::sync::oneshot;
 
+const COMPAT_URL: &str = "http://192.168.2.179:1234/v1/chat/completions";
+const COMPAT_MODEL: &str = "qwen/qwen4-35b-a3b";
 const LOCAL: &str = "http://127.0.0.1:11434/api/chat";
 const LIMIT: usize = 65536;
 const CANCEL: &str = "已取消规划";
@@ -42,7 +44,8 @@ fn validate(req: &Request) -> Result<(), String> {
     }
     match req.provider.as_str() {
         "demo" if req.image.is_none() => Ok(()),
-        "ollama" => {
+        "openai" if req.model != COMPAT_MODEL => Err("模型与已配置的 OpenAI 兼容服务不匹配".into()),
+        "ollama" | "openai" => {
             let m = &req.model;
             if m.is_empty()
                 || m.len() > 128
@@ -130,6 +133,20 @@ fn demo(goal: &str) -> Result<String, String> {
 }
 
 fn payload(req: &Request) -> Value {
+    if req.provider == "openai" {
+        let content = match &req.image {
+            None => json!(req.goal),
+            Some(image) => {
+                json!([{"type":"text","text":req.goal},{"type":"image_url","image_url":{"url":format!("data:image/jpeg;base64,{image}")}}])
+            }
+        };
+        return json!({"model":COMPAT_MODEL,"stream":false,"temperature":0,"max_tokens":2048,
+        "messages":[{"role":"system","content":SYSTEM},{"role":"user","content":content}],
+        "response_format":{"type":"json_schema","json_schema":{"name":"winq_plan","strict":true,"schema":{
+            "type":"object","properties":{"steps":{"type":"array","items":{"type":"string"}}},
+            "required":["steps"],"additionalProperties":false
+        }}}});
+    }
     let mut user = json!({"role":"user","content":req.goal});
     if let Some(image) = &req.image {
         user["images"] = json!([image]);
@@ -139,7 +156,7 @@ fn payload(req: &Request) -> Value {
         "format":{"type":"object","properties":{"steps":{"type":"array","items":{"type":"string"},"maxItems":8}},"required":["steps"],"additionalProperties":false}})
 }
 
-async fn ollama(req: &Request, url: &str, timeout: Duration) -> Result<String, String> {
+async fn infer(req: &Request, url: &str, timeout: Duration) -> Result<String, String> {
     let client = reqwest::Client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
@@ -147,11 +164,16 @@ async fn ollama(req: &Request, url: &str, timeout: Duration) -> Result<String, S
         .connect_timeout(Duration::from_secs(3))
         .timeout(timeout)
         .build()
-        .map_err(|_| "无法初始化本地客户端")?;
+        .map_err(|_| "无法初始化模型客户端")?;
     let report = |e: reqwest::Error| {
-        if e.is_timeout() {
-            "本地模型响应超时，请检查模型是否已加载"
+        if e.is_connect() && req.provider == "openai" {
+            "无法连接到 192.168.2.179:1234，请检查局域网、服务监听地址和防火墙"
+        } else if e.is_timeout() {
+            "模型响应超时，请检查模型是否已加载"
         } else {
+            if req.provider == "openai" {
+                return "无法连接到 192.168.2.179:1234，请检查局域网及模型服务";
+            }
             "本地服务连接失败或中断，请检查 Ollama 与 11434 端口"
         }
     };
@@ -164,7 +186,7 @@ async fn ollama(req: &Request, url: &str, timeout: Duration) -> Result<String, S
         .map_err(report)?;
     if !res.status().is_success() {
         return Err(format!(
-            "本地服务返回 HTTP {}，请检查模型名和能力",
+            "模型服务返回 HTTP {}，请检查模型名和能力",
             res.status().as_u16()
         ));
     }
@@ -176,6 +198,24 @@ async fn ollama(req: &Request, url: &str, timeout: Duration) -> Result<String, S
         bytes.extend_from_slice(&chunk);
     }
     let v: Value = serde_json::from_slice(&bytes).map_err(|_| BAD)?;
+    if req.provider == "openai" {
+        let choices = v["choices"].as_array().ok_or(BAD)?;
+        if choices.len() != 1 || choices[0]["finish_reason"] != "stop" || !v["error"].is_null() {
+            return Err(BAD.into());
+        }
+        let m = &choices[0]["message"];
+        if m["role"] != "assistant"
+            || !m["function_call"].is_null()
+            || !m["refusal"].is_null()
+            || !(m["tool_calls"].is_null() || m["tool_calls"].as_array().is_some_and(Vec::is_empty))
+        {
+            return Err(BAD.into());
+        }
+        return m["content"]
+            .as_str()
+            .map(str::to_owned)
+            .ok_or_else(|| BAD.into());
+    }
     let m = &v["message"];
     if v["done"] != true
         || v["done_reason"] == "length"
@@ -204,7 +244,12 @@ impl Planner {
         }
     }
     pub async fn propose(&self, req: Request) -> Result<Candidate, String> {
-        self.run(req, LOCAL, Duration::from_secs(60)).await
+        let (url, seconds) = if req.provider == "openai" {
+            (COMPAT_URL, 120)
+        } else {
+            (LOCAL, 60)
+        };
+        self.run(req, url, Duration::from_secs(seconds)).await
     }
     async fn run(&self, req: Request, url: &str, timeout: Duration) -> Result<Candidate, String> {
         validate(&req)?;
@@ -220,7 +265,7 @@ impl Planner {
             biased;
             _=rx=>return Err(CANCEL.into()),
             value=async{
-                if req.provider=="demo"{demo(&req.goal)}else{ollama(&req,url,timeout).await}
+                if req.provider=="demo"{demo(&req.goal)}else{infer(&req,url,timeout).await}
             }=>value
         };
         let mut slot = self.0.lock().map_err(|_| "规划器不可用")?;
