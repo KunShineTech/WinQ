@@ -1,0 +1,21 @@
+# Run from a developer PowerShell with the Windows SDK and MSVC x64 installed.
+$ErrorActionPreference = 'Stop'
+Push-Location (Join-Path $PSScriptRoot '..')
+try {
+    function Invoke-WinQCheck {
+        param([string[]]$CargoArgs)
+        & cargo @CargoArgs
+        if ($LASTEXITCODE -ne 0) { throw "cargo $CargoArgs failed" }
+    }
+    Invoke-WinQCheck @('fmt','--check')
+    Invoke-WinQCheck @('fmt','--manifest-path','desktop/Cargo.toml','--check')
+    Invoke-WinQCheck @('test','--locked')
+    Invoke-WinQCheck @('clippy','--locked','--all-targets','--','-D','warnings')
+    Invoke-WinQCheck @('build','--locked','--release','--manifest-path','desktop/Cargo.toml','--target-dir','target')
+    $process = Start-Process -FilePath "$PWD\target\release\winq-desktop.exe" -ArgumentList '--smoke' -WindowStyle Hidden -PassThru
+    if (-not $process.WaitForExit(30000)) { throw 'WinQ smoke test timed out' }
+    if ($process.ExitCode -ne 0) { throw "WinQ smoke test failed ($($process.ExitCode))" }
+    Write-Output "WinQ desktop smoke test passed"
+} finally {
+    Pop-Location
+}

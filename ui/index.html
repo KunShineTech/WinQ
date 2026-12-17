@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WinQ · 羽令</title><link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header><strong><svg width="36" height="36" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#163c39"/><path fill="#8ef1cf" d="M7 17L56 12 38 52 30 35 45 22 24 30Z"/></svg>WinQ <span>羽令</span></strong>
+<div class="tag">●　仅本地预演</div></header>
+<main>
+<section>
+<h1>指令工作台</h1><p>每行一个动作，也可以用分号分隔。</p>
+<label for="input">我的指令</label>
+<textarea id="input" spellcheck="false" maxlength="2000" placeholder="点击 500 320；输入 羽令"></textarea>
+<div class="examples"><button data-i="0">搜索示例</button><button data-i="1">浏览示例</button><button data-i="2">定位示例</button><button id="clear">清空</button></div>
+<details><summary>查看指令格式</summary>
+<p>点击 500 320　·　移动 200 100<br>输入 文本　·　等待 300（100–5000 毫秒）<br>向上滚动　·　向下滚动<br>按键 Enter / Tab / Esc / Ctrl+C / Ctrl+V</p></details>
+<div id="error" role="alert"></div>
+<div class="actions"><button id="run">▷　开始预演</button><button id="stop" disabled>停止　Esc</button></div>
+<footer>Ctrl + Enter 开始　 ·　 每次最多 8 步</footer>
+</section>
+<article>
+<div class="row"><h2>模拟画布</h2><small id="coords">X 500　 Y 500</small></div>
+<div id="board" aria-label="点击画布以添加坐标">
+<div id="grid"></div>
+<div id="bubble" hidden></div>
+<svg id="pointer" width="26" height="30" viewBox="0 0 26 30"><path fill="#173e38" stroke="white" stroke-width="2" d="M2 2L23 17H13L8 26Z"/></svg>
+</div>
+<p class="hint">点击画布添加坐标，横纵范围均为 0–1000。不会操作真实桌面。</p>
+<div class="row"><h2>动作序列</h2><small id="status" role="status">等待指令</small></div>
+<ol id="steps"></ol>
+</article>
+</main>
+</body></html>
