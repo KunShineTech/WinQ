@@ -301,3 +301,16 @@ async fn live_visual() {
     assert_eq!(p.steps.last().unwrap(), "按键 Enter");
     assert!(p.forecast.notes.len() == 1 && p.forecast.notes[0].contains("蓝"));
 }
+
+#[tokio::test]
+#[ignore = "explicit LAN test using two synthetic digit groups"]
+async fn live_spatial_text() {
+    let request = Request {
+        goal: "读取图中右侧蓝色的四位数字作为便签标题，左侧红色的四位数字作为正文。每个字段只输入四位数字，最后按 Enter 保存。".into(),
+        image: Some(include_str!("digits.jpg.b64").trim().into()),
+        ..compatible()
+    };
+    let plan = Planner::default().propose(request).await.unwrap();
+    println!("Validated: {:?}", plan.steps);
+    assert_eq!(plan.forecast.notes, ["已保存 1　7359 · 4821"]);
+}

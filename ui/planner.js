@@ -56,38 +56,56 @@ function closePlanner() {
 
 let attachment=null;
 function clearAttachment(){
-  attachment=null;
+  resetRegion();
+  discardJPEG();
   el("attach").checked=false;
   el("attachment").hidden=true;
+}
+
+function discardJPEG(){
+  attachment=null;
   el("outgoing").removeAttribute?.("src");
   el("sizeInfo").textContent="";
 }
 
-function prepareAttachment(){
+function prepareAttachment(region){
   invalidateDraft();
   if(!el("attach").checked || !observed || el("provider").value==="demo")return clearAttachment();
   try{
-    const data=jpgFrame();
+    const frame=el("frame");
+    region??=presetRegion(frame.width,frame.height,el("area").value);
+    paintRegion(region);
+    const data=jpgFrame(region);
     if(data.length>2000000)throw Error("图片过大，请缩小后再试。");
     attachment={data,frame:revision};
     el("outgoing").src="data:image/jpeg;base64,"+data;
     el("sizeInfo").textContent="本次附图 · JPEG · "+Math.ceil(data.length*0.75/1024)+" KiB · 画面 #"+revision;
     el("attachment").hidden=false;
   }catch(e){
-    clearAttachment();
+    discardJPEG();
+    el("attachment").hidden=false;
     invalidateDraft(String(e.message||e));
   }
 }
 
-function jpgFrame() {
+function jpgFrame(region) {
   const src=el("frame"), copy=document.createElement("canvas");
-  const scale=Math.min(1,1280/Math.max(src.width,src.height));
-  copy.width=Math.max(1,Math.round(src.width*scale));
-  copy.height=Math.max(1,Math.round(src.height*scale));
+  const {x,y,w,h}=region || presetRegion(src.width,src.height,"full");
+  const scale=Math.min(1,1280/Math.max(w,h));
+  copy.width=Math.max(1,Math.round(w*scale));
+  copy.height=Math.max(1,Math.round(h*scale));
   const ctx=copy.getContext("2d");
   ctx.fillStyle="#fff";
   ctx.fillRect(0,0,copy.width,copy.height);
-  ctx.drawImage(src,0,0,copy.width,copy.height);
+  // Isolate source pixels before downsampling so filters cannot sample outside the selection.
+  let cropped=src;
+  if(w!==src.width || h!==src.height){
+    cropped=document.createElement("canvas");
+    cropped.width=w; cropped.height=h;
+    cropped.getContext("2d").drawImage(src,x,y,w,h,0,0,w,h);
+  }
+  ctx.drawImage(cropped,0,0,copy.width,copy.height);
+  if(cropped!==src)cropped.width=cropped.height=0;
   const data=copy.toDataURL("image/jpeg",0.82).split(",")[1];
   copy.width=copy.height=0;
   if(!data) throw Error("无法准备图片");
@@ -145,7 +163,7 @@ el("openPlanner").onclick=async ()=>{
   el("goal").focus();
 };
 el("provider").onchange=optionsChanged;
-el("attach").oninput=prepareAttachment;
+el("attach").oninput=()=>prepareAttachment();
 for(const id of ["goal","model"]) el(id).oninput=()=>invalidateDraft();
 dialog.querySelectorAll("[data-goal]").forEach(b=>b.onclick=()=>{
   el("goal").value=b.dataset.goal;

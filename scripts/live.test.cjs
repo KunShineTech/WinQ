@@ -24,7 +24,7 @@ function page() {
   const context=vm.createContext({el,window:{__TAURI__:{core:{invoke}},addEventListener:(key,fn)=>events[key]=fn},
     running:false,plan:[],performance:{now:()=>0},clearTimeout(){},setTimeout(){},document:{}});
   const run=code=>vm.runInContext(code,context);
-  run(source("observe.js"));run(source("planner.js"));
+  run(source("observe.js"));run(source("region.js"));run(source("planner.js"));
   el("goal").value="原目标";
   el("provider").value="openai";
   return {el,run,messages,events};
@@ -92,4 +92,35 @@ test("the prepared JPEG is used for exactly one request",async()=>{
   const next=p.run("generatePlan()");
   assert.equal(p.messages[1].args.request.image,null);
   p.messages[1].send({id:0});await next;
+});
+
+test("odd-size half crops partition all source pixels without overlap",()=>{
+  const p=page();
+  assert.equal(p.run('presetRegion(101,99,"left").w'),51);
+  assert.equal(p.run('presetRegion(101,99,"right").x'),51);
+  assert.equal(p.run('presetRegion(101,99,"right").w'),50);
+  assert.equal(p.run('presetRegion(101,99,"top").h+presetRegion(101,99,"bottom").h'),99);
+});
+test("reverse drag clips to bounds and rejects an empty selection",()=>{
+  const p=page();
+  assert.equal(p.run('JSON.stringify(regionOf(400,200,[1.2,.75],[.25,-1]))'),'{"x":100,"y":0,"w":300,"h":150}');
+  assert.throws(()=>p.run("regionOf(40,20,[.1,.1],[.1,.9])"),/选区为空/);
+});
+test("CSS scaling and negative desktop origins do not rescale source pixels",()=>{
+  const p=page();
+  for(const zoom of [1,1.25,1.5,2]){
+    const rect={left:15,top:32,width:640/zoom,height:360/zoom};
+    p.el("selector").getBoundingClientRect=()=>rect;
+    const result=p.run("regionOf(1920,1080,[0,0],relativePoint({clientX:"+(15+rect.width/2)+",clientY:"+(32+rect.height/2)+"}))");
+    assert.equal(result.w,960);assert.equal(result.h,540);
+    assert.equal(p.run("pixelAt({origin:[-1920,-1080],width:1920,height:1080,dpi:"+zoom*96+"},1000,1000).desktop.join()"),"-1,-1");
+  }
+});
+test("losing capture clears consent instead of attaching the full frame",()=>{
+  const p=page();
+  p.el("attach").checked=true;
+  p.run("attachment={data:'old'};drag={id:42};selector.onlostpointercapture({pointerId:42})");
+  assert.equal(p.run("attachment"),null);
+  assert.equal(p.el("attach").checked,false);
+  assert.equal(p.messages.length,0);
 });

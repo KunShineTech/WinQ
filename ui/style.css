@@ -81,3 +81,8 @@ ol{height:clamp(120px,20vh,280px)}
 #attachment{margin:10px 0;padding:10px;background:#edf5f2;border-radius:10px}
 #outgoing{display:block;width:100%;max-height:180px;object-fit:contain}
 #sizeInfo{font-size:12px;margin-top:6px;color:#43625a;text-align:center}
+#selector{display:block;max-width:100%;max-height:190px;margin:10px auto;touch-action:none;cursor:crosshair;background:white}
+#attachment b{font-size:13px}
+#attachment #area{padding:5px 9px;font-size:13px}
+#regionInfo{color:#42655c;text-align:center;font-size:12px;padding:0 0 10px;border-bottom:1px solid #c9ded6;margin-bottom:10px}
+#outgoing{margin-top:7px}

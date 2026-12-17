@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WinQ · 羽令</title><link rel="stylesheet" href="style.css">
-<script src="observe.js" defer></script><script src="app.js" defer></script><script src="planner.js" defer></script>
+<script src="observe.js" defer></script><script src="app.js" defer></script><script src="region.js" defer></script><script src="planner.js" defer></script>
 </head>
 <body>
 <header><strong><svg width="36" height="36" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#163c39"/><path fill="#8ef1cf" d="M7 17L56 12 38 52 30 35 45 22 24 30Z"/></svg>WinQ <span>羽令</span></strong>
-<div class="tag">●　计划预检 · v0.7</div></header>
+<div class="tag">●　局部附图 · v0.8</div></header>
 <main>
 <section>
 <div class="row"><h1>指令工作台</h1><button id="openPlanner">目标规划</button></div><p>每行一个动作，也可以用分号分隔。</p>
@@ -56,7 +56,13 @@
 <label for="model" id="modelLabel">模型 ID</label>
 <input id="model" placeholder="填写 ollama list 中的模型名" autocomplete="off">
 <label class="consent"><input type="checkbox" id="attach"><span id="imageHint"></span></label>
-<figure id="attachment" hidden><img id="outgoing" alt="本次将发送的 JPEG"><figcaption id="sizeInfo"></figcaption></figure>
+<figure id="attachment" hidden>
+<div class="row"><b>本地原图 · 拖动框选</b><select id="area" aria-label="附图范围">
+<option value="full">全图</option><option value="left">左半</option><option value="right">右半</option>
+<option value="top">上半</option><option value="bottom">下半</option><option value="custom" disabled>自定义区域</option></select></div>
+<canvas id="selector" aria-label="在原图上拖动选择发送区域"></canvas>
+<div id="regionInfo"></div><b>实际发送预览</b>
+<img id="outgoing" alt="本次将发送的 JPEG"><figcaption id="sizeInfo"></figcaption></figure>
 <p id="destination"></p></div>
 <button id="generate">生成候选计划</button>
 <p id="feedback" role="status"></p>
