@@ -35,6 +35,7 @@ function observationControls(active) {
   el("capture").disabled=active || acquiring || !el("windows").value;
   el("windows").disabled=active || acquiring;
   el("run").disabled=active || acquiring || !el("picker").hidden || !plan.length;
+  el("lab").disabled=el("run").disabled;
 }
 
 function dropFrame() {

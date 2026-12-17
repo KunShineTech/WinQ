@@ -7,6 +7,12 @@ try {
         & cargo @CargoArgs
         if ($LASTEXITCODE -ne 0) { throw "cargo $CargoArgs failed" }
     }
+    if (Get-Command node -ErrorAction SilentlyContinue) {
+        & node --test scripts/lab.test.cjs
+        if ($LASTEXITCODE -ne 0) { throw "WinQ UI tests failed" }
+    } else {
+        Write-Warning "Node.js unavailable. Skipping the isolated UI tests."
+    }
     Invoke-WinQCheck @('fmt','--check')
     Invoke-WinQCheck @('fmt','--manifest-path','desktop/Cargo.toml','--check')
     Invoke-WinQCheck @('test','--locked')

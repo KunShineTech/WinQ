@@ -51,3 +51,4 @@ li.done em{color:#007151}
 ol{height:clamp(120px,20vh,280px)}
 @media(max-height:680px){header{height:52px}.tools{margin-top:6px}ol{height:104px}}
 #pointer{transform-origin:2px 2px}
+#lab{margin-top:10px;border:1px solid #badbd1;background:#e3f6ef;color:#145e50}

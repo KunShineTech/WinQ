@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 use tauri::Manager;
 mod frame;
+mod lab;
 mod observe;
 
 #[tauri::command]
@@ -25,6 +26,7 @@ fn main() {
     let smoke = std::env::args().any(|a| a == "--smoke");
     tauri::Builder::default()
         .manage(smoke)
+        .manage(lab::Lab::default())
         .manage(observe::Catalog::default())
         .setup(move |app| {
             app.manage(if smoke {
@@ -45,7 +47,11 @@ fn main() {
         })
         .on_page_load(move |view, event| {
             if smoke && matches!(event.event(), tauri::webview::PageLoadEvent::Finished) {
-                let _ = view.eval(include_str!("../smoke.js"));
+                let _ = view.eval(if view.label() == "main" {
+                    include_str!("../smoke.js")
+                } else {
+                    include_str!("../lab-smoke.js")
+                });
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -53,7 +59,12 @@ fn main() {
             smoke_result,
             observe::sources,
             observe::snapshot,
-            observe::forget
+            observe::forget,
+            lab::open_lab,
+            lab::lab_review,
+            lab::lab_approve,
+            lab::lab_confirm,
+            lab::lab_stop
         ])
         .run(tauri::generate_context!())
         .expect("无法启动 WinQ，请检查 WebView2 运行时");

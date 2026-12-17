@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WinQ · 隔离测试</title>
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="lab.css">
+<script src="lab.js" defer></script>
+</head>
+<body>
+<header><strong>WinQ <span>隔离测试</span></strong><div class="tag">仅本窗口　·　不操作外部应用</div></header>
+<main>
+<section>
+<div class="row"><h2>单步审批</h2><small id="count">加载中</small></div>
+<div id="review"><b id="verb">正在读取计划</b><div id="detail"></div><p id="effect"></p></div>
+<p role="status" id="message">每次只批准一个动作。</p>
+<button id="allow" disabled>批准本步</button>
+<button id="deny">拒绝并停止　Esc</button>
+<p id="ttl"></p>
+<footer>切换窗口或手动操作右侧控件会停止任务。关闭测试窗口后可重新开始。</footer>
+</section>
+<article>
+<div class="row"><h2>测试便签</h2><small id="where">尚未定位</small></div>
+<p>上半区选中标题，下半区选中正文。Enter 保存到本页。</p>
+<div id="pad">
+<label>标题<input id="title" readonly placeholder="等待输入"></label>
+<label>正文<input id="body" readonly placeholder="等待输入"></label>
+<i id="dot" hidden></i></div>
+<div id="notes" tabindex="0" aria-label="测试便签列表"></div>
+<div class="row"><h2>执行记录</h2><small id="done">0 步已确认</small></div>
+<ol id="history" aria-live="polite"></ol>
+</article>
+</main></body></html>

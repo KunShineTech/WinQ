@@ -1,11 +1,12 @@
 //! WinQ's deterministic preview engine. No OS input or network access.
+pub mod execution;
 use serde::Serialize;
 
 pub const MAX_STEPS: usize = 8;
 const MAX_WAIT_MS: u32 = 5000;
 const HELP: &str = "支持 点击、移动、输入、按键、等待、向上滚动、向下滚动";
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Step {
     pub title: String,
     pub detail: String,

@@ -7,17 +7,18 @@
 </head>
 <body>
 <header><strong><svg width="36" height="36" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#163c39"/><path fill="#8ef1cf" d="M7 17L56 12 38 52 30 35 45 22 24 30Z"/></svg>WinQ <span>羽令</span></strong>
-<div class="tag">●　仅本地预演</div></header>
+<div class="tag">●　本地运行 · v0.3</div></header>
 <main>
 <section>
 <h1>指令工作台</h1><p>每行一个动作，也可以用分号分隔。</p>
 <label for="input">我的指令</label>
 <textarea id="input" spellcheck="false" maxlength="2000" placeholder="点击 500 320；输入 羽令"></textarea>
-<div class="examples"><button data-i="0">搜索示例</button><button data-i="1">浏览示例</button><button data-i="2">定位示例</button><button id="clear">清空</button></div>
+<div class="examples"><button data-i="0">便签示例</button><button data-i="1">浏览示例</button><button data-i="2">定位示例</button><button id="clear">清空</button></div>
 <details><summary>查看指令格式</summary>
 <p>点击 500 320　·　移动 200 100<br>输入 文本　·　等待 300（100–5000 毫秒）<br>向上滚动　·　向下滚动<br>按键 Enter / Tab / Esc / Ctrl+C / Ctrl+V</p></details>
 <div id="error" role="alert"></div>
 <div class="actions"><button id="run">▷　开始预演</button><button id="stop" disabled>停止　Esc</button></div>
+<button id="lab" disabled>打开隔离测试　↗</button>
 <footer>Ctrl + Enter 开始　 ·　 每次最多 8 步</footer>
 </section>
 <article>

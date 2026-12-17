@@ -64,8 +64,9 @@
     await cancelObservation();
     await pending;
     stage++; check(get("frame").hidden && get("picker").hidden);
+    await invokeObservation("open_lab",{input:"点击 500 320；输入 WinQ；等待 500；按键 Enter"});
     ok=true;
   } finally {
-    await window.__TAURI__.core.invoke("smoke_result",{ok,stage,diagnostic:[typeof initObservation,typeof fill,get("status").textContent,get("error").textContent,get("notice").textContent].join(" / ")});
+    if (!ok) await window.__TAURI__.core.invoke("smoke_result",{ok,stage,diagnostic:[typeof initObservation,typeof fill,get("status").textContent,get("error").textContent,get("notice").textContent].join(" / ")});
   }
 })();

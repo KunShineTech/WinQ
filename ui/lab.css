@@ -1,0 +1,21 @@
+header{height:60px}
+main{margin:18px auto;padding:0 2.5%;gap:16px;grid-template-columns:37% 1fr}
+section,article{padding:18px}
+#review{background:#eff7f3;border-radius:12px;padding:16px;margin:18px 0 8px}
+#verb{font-size:21px}
+#detail{margin-top:8px;overflow-wrap:anywhere;max-height:105px;overflow:auto;white-space:pre-wrap}
+#message{margin-bottom:15px;color:#135f52}
+#message.halt{color:#aa3e24}
+#allow{margin-top:auto;background:#136957;color:white;font-weight:600}
+#deny{margin-top:9px}
+#ttl{text-align:center;font-variant-numeric:tabular-nums}
+#pad{position:relative;margin:10px 0;overflow:hidden;border-radius:10px;border:1px solid #d3e3de}
+#pad label{display:flex;gap:12px;align-items:center;padding:13px;margin:0;color:#44645f}
+#pad label.selected{background:#ddf5eb;color:#126958}
+#pad input{flex:1;min-width:0;padding:7px;background:white;border:1px solid #bfd4ce;border-radius:6px;color:#193e38}
+#dot{position:absolute;pointer-events:none;width:14px;height:14px;background:#e88633;border:2px solid white;border-radius:50%;box-shadow:0 1px 5px #82461866;transform:translate(-50%,-50%)}
+#notes{height:100px;overflow:auto;overflow-anchor:none;background:#f5f8f7;border-radius:8px;margin-bottom:16px}
+#notes div{padding:8px 12px;border-bottom:1px solid #e1ebe7;overflow-wrap:anywhere}
+#history{height:clamp(80px,18vh,190px)}
+#history li{display:block;padding:6px;font-size:13px;overflow-wrap:anywhere}
+#history li:last-child{color:#126958;background:#eff8f5}

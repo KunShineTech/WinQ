@@ -132,3 +132,16 @@ document.addEventListener("keydown", e => {
   if (e.ctrlKey && e.key === "Enter") { e.preventDefault(); play() }
 });
 initObservation(); fill(examples[0]);
+
+el("lab").onclick=async()=>{
+  if (el("lab").disabled) return;
+  el("lab").disabled=true;
+  el("error").textContent="";
+  try {
+    await window.__TAURI__.core.invoke("open_lab",{input:el("input").value});
+  } catch (e) {
+    el("error").textContent=String(e);
+  } finally {
+    observationControls(running);
+  }
+};

@@ -19,9 +19,13 @@ pub struct Catalog {
 
 #[tauri::command]
 pub fn sources(
+    window: tauri::WebviewWindow,
     state: State<'_, Catalog>,
     fixture: State<'_, Option<Target>>,
 ) -> Result<Vec<(String, String)>, String> {
+    if window.label() != "main" {
+        return Err("仅工作台可读取窗口".into());
+    }
     let targets = if let Some(t) = fixture.inner() {
         vec![t.clone()]
     } else {
@@ -44,7 +48,10 @@ pub fn sources(
 }
 
 #[tauri::command]
-pub fn forget(state: State<'_, Catalog>) {
+pub fn forget(window: tauri::WebviewWindow, state: State<'_, Catalog>) {
+    if window.label() != "main" {
+        return;
+    }
     state.epoch.fetch_add(1, Ordering::SeqCst);
     if let Ok(mut catalog) = state.entries.lock() {
         catalog.1.clear();
@@ -52,7 +59,14 @@ pub fn forget(state: State<'_, Catalog>) {
 }
 
 #[tauri::command]
-pub async fn snapshot(key: String, state: State<'_, Catalog>) -> Result<Response, String> {
+pub async fn snapshot(
+    window: tauri::WebviewWindow,
+    key: String,
+    state: State<'_, Catalog>,
+) -> Result<Response, String> {
+    if window.label() != "main" {
+        return Err("仅工作台可采样".into());
+    }
     let epoch = state.epoch.load(Ordering::SeqCst);
     let request = {
         let mut entry = state.entries.lock().map_err(|_| "窗口列表不可用")?;
