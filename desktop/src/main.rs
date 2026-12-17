@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 use tauri::Manager;
+mod frame;
+mod observe;
 
 #[tauri::command]
 fn preview(input: String) -> Result<Vec<winq::Step>, String> {
@@ -7,17 +9,29 @@ fn preview(input: String) -> Result<Vec<winq::Step>, String> {
 }
 
 #[tauri::command]
-fn smoke_result(app: tauri::AppHandle, ok: bool) {
+fn smoke_result(app: tauri::AppHandle, ok: bool, stage: u8, diagnostic: String) {
     if *app.state::<bool>() {
-        app.exit(if ok { 0 } else { 1 });
+        if !ok {
+            eprintln!("smoke {stage}: {diagnostic}");
+        }
+        app.exit(if ok { 0 } else { i32::from(stage.max(3)) });
     }
 }
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--frame-helper") {
+        std::process::exit(if frame::helper().is_some() { 0 } else { 1 });
+    }
     let smoke = std::env::args().any(|a| a == "--smoke");
     tauri::Builder::default()
         .manage(smoke)
+        .manage(observe::Catalog::default())
         .setup(move |app| {
+            app.manage(if smoke {
+                Some(frame::fixture().ok_or("无法创建测试窗口")?)
+            } else {
+                None
+            });
             if smoke {
                 let handle = app.handle().clone();
                 std::thread::spawn(move || {
@@ -34,7 +48,13 @@ fn main() {
                 let _ = view.eval(include_str!("../smoke.js"));
             }
         })
-        .invoke_handler(tauri::generate_handler![preview, smoke_result])
+        .invoke_handler(tauri::generate_handler![
+            preview,
+            smoke_result,
+            observe::sources,
+            observe::snapshot,
+            observe::forget
+        ])
         .run(tauri::generate_context!())
         .expect("无法启动 WinQ，请检查 WebView2 运行时");
 }

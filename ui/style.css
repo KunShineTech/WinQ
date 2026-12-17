@@ -37,3 +37,17 @@ li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 li.active{background:#def4eb;color:#095e50}
 li.done em{color:#007151}
 @media(max-width:970px),(max-height:670px){main{gap:14px;margin:14px auto;padding:0 2%}section,article{padding:17px}header{height:60px}.actions{padding-top:10px}label{margin-top:14px}}
+.tools,#picker:not([hidden]){display:flex;gap:8px;align-items:center;margin-top:12px}
+.tools button,#capture{padding:7px 11px;font-size:13px}
+#release{margin-left:auto}
+#capture{background:#126958;color:white}
+#windows{flex:1;min-width:0;height:34px;border:1px solid #ccdbd7;border-radius:7px;color:#173c38}
+#notice{color:#55756d;font-size:12px;line-height:1.5;margin-top:8px;overflow-wrap:anywhere}
+#board{display:flex;align-items:center;justify-content:center;height:clamp(155px,28vh,340px);margin-top:8px}
+#frame{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain}
+#pointer{pointer-events:none;transform:translate(-2px,-2px);z-index:2}
+#bubble{z-index:3;pointer-events:none}
+#mapping{margin-bottom:12px}
+ol{height:clamp(120px,20vh,280px)}
+@media(max-height:680px){header{height:52px}.tools{margin-top:6px}ol{height:104px}}
+#pointer{transform-origin:2px 2px}

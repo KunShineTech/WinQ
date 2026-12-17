@@ -8,8 +8,7 @@ const examples = [
 let version = 0, plan = [], timer, running = false, offset = 0;
 
 function point(x, y) {
-  el("pointer").style.left = "calc(" + x/10 + "% - " + x*0.026 + "px)";
-  el("pointer").style.top = "calc(" + y/10 + "% - " + y*0.030 + "px)";
+  placeMarker(x,y);
   el("coords").textContent = "X " + x + "　 Y " + y;
 }
 
@@ -21,10 +20,10 @@ function reset() {
 }
 
 function controls(active) {
-  running = active;
+  running = active; observationControls(active);
   el("input").readOnly = active;
   el("stop").disabled = !active;
-  el("run").disabled = active || !plan.length;
+
   document.querySelectorAll(".examples button").forEach(b => b.disabled = active);
 }
 
@@ -66,7 +65,7 @@ async function refresh() {
 }
 
 function play() {
-  if (running || !plan.length) return;
+  if (running || el("run").disabled || !plan.length) return;
   const token = ++version;
   controls(true);
   reset();
@@ -120,16 +119,16 @@ el("stop").onclick = stop;
 el("clear").onclick = () => {fill(""); el("input").focus()};
 document.querySelectorAll("[data-i]").forEach(b => b.onclick = () => fill(examples[b.dataset.i]));
 el("board").onclick = e => {
-  if (running) return;
-  const r = el("board").getBoundingClientRect();
-  const x = Math.round(1000*(e.clientX-r.left)/r.width);
-  const y = Math.round(1000*(e.clientY-r.top)/r.height);
+  if (running || acquiring || !el("picker").hidden) return;
+  const p = boardPoint(e.clientX,e.clientY);
+  if (!p) return;
+  const [x,y] = p;
   fill((el("input").value.trim()+"\n点击 "+x+" "+y).trim());
   point(x,y);
 };
 document.addEventListener("keydown", e => {
   if (e.isComposing) return;
-  if (e.key === "Escape") stop();
+  if (e.key === "Escape") { if (running) stop(); else cancelObservation(); }
   if (e.ctrlKey && e.key === "Enter") { e.preventDefault(); play() }
 });
-fill(examples[0]);
+initObservation(); fill(examples[0]);

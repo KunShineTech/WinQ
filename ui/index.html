@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WinQ · 羽令</title><link rel="stylesheet" href="style.css">
-<script src="app.js" defer></script>
+<script src="observe.js" defer></script><script src="app.js" defer></script>
 </head>
 <body>
 <header><strong><svg width="36" height="36" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#163c39"/><path fill="#8ef1cf" d="M7 17L56 12 38 52 30 35 45 22 24 30Z"/></svg>WinQ <span>羽令</span></strong>
@@ -21,13 +21,20 @@
 <footer>Ctrl + Enter 开始　 ·　 每次最多 8 步</footer>
 </section>
 <article>
-<div class="row"><h2>模拟画布</h2><small id="coords">X 500　 Y 500</small></div>
+<div class="row"><h2 id="source">模拟画布</h2><small id="coords">X 500　 Y 500</small></div>
+<div class="tools">
+<button id="import">导入图片</button><input id="file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+<button id="choose">选择窗口</button>
+<button id="release" disabled>移除画面</button>
+</div>
+<div id="picker" hidden><select id="windows" aria-label="可见窗口"></select><button id="capture" disabled>采样一帧</button></div>
+<div id="notice" role="status">只在本机预览。选择窗口后需手动采样。</div>
 <div id="board" aria-label="点击画布以添加坐标">
-<div id="grid"></div>
+<div id="grid"></div><canvas id="frame" hidden></canvas>
 <div id="bubble" hidden></div>
 <svg id="pointer" width="26" height="30" viewBox="0 0 26 30"><path fill="#173e38" stroke="white" stroke-width="2" d="M2 2L23 17H13L8 26Z"/></svg>
 </div>
-<p class="hint">点击画布添加坐标，横纵范围均为 0–1000。不会操作真实桌面。</p>
+<p class="hint" id="mapping">点击画布添加坐标，范围 0–1000。仅预演。</p>
 <div class="row"><h2>动作序列</h2><small id="status" role="status">等待指令</small></div>
 <ol id="steps"></ol>
 </article>

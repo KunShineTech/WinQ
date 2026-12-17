@@ -1,14 +1,13 @@
 [package]
 name = "winq-desktop"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "MIT"
 
 [dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Storage_Xps", "Win32_UI_HiDpi", "Win32_UI_WindowsAndMessaging"] }
 winq = { path = ".." }
 tauri = { version = "2", default-features = false, features = ["wry", "custom-protocol"] }
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
-
-

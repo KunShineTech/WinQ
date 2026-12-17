@@ -1,14 +1,16 @@
 # WinQ
 WinQ (Wingcue) = Wing（翅膀）+ Cue（指令、提示） 羽令 —— 你的桌面，随令而动。
 
-## v0.1.0 · 本地指令预演
+## v0.2.0 · 只读窗口感知与指令预演
 
-Windows 桌面原型。Rust 解析中文指令，Tauri 2 与 WebView2 在模拟画布中播放动作。无需密钥或模型。应用没有采屏、录音、读写剪贴板或向其他窗口派发输入的代码。
+Windows x64 桌面原型。Rust 解析中文指令并采集指定窗口的一帧，Tauri 2 和 WebView2 负责本地展示。不需要模型或 API 密钥。不会自动采集整个桌面、录音、向第三方发送图片或派发真实键鼠输入。
 
-本机构建完成后双击根目录的 `WinQ.exe`。从 Git 新检出时请参阅[构建与验证](docs/development.md)。
+解压后双击 `WinQ.exe`，需要 WebView2。源码检出后参阅[构建与验证](docs/development.md)。
 
-1. 选择「搜索示例」，或输入 `点击 500 320；输入 羽令；等待 500；按键 Enter`。
-2. 在右侧核对动作序列。点击模拟画布可以追加一个坐标。
-3. 点击「开始预演」或按 Ctrl + Enter。播放时按 Esc 或点击「停止」。快捷键只对当前窗口生效。
+1. 点击「清空」移除示例指令。选择「导入图片」打开 PNG、JPEG 或 WebP，也可点击「选择窗口」，选定目标后点击「采样一帧」。
+2. 点击图像内部追加位置。可继续输入 `输入 羽令；等待 500；按键 Enter`，每批最多 8 步。
+3. 按 Ctrl + Enter 预演，按 Esc 停止。空闲时点击「移除画面」清除快照。原指令保留，切换画面后请重新核对坐标。
 
-[文档目录](docs/README.md) · [架构设计](docs/architecture.md) · [开发记录](docs/development.md) · [后续计划](docs/roadmap.md) · [MIT](LICENSE)
+窗口内容变化不会自动更新。出现空白、画面不完整或读取失败时可改用离线图片。仅运行命令行时只解析指令，不枚举或采集窗口。
+
+[文档索引](docs/README.md) · [只读感知](docs/observation.md) · [验收清单](docs/verification.md) · [MIT](LICENSE)
