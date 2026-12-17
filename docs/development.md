@@ -85,3 +85,29 @@ Copy-Item -LiteralPath target\release\winq-desktop.exe -Destination WinQ.exe
 - 如果无可见变化导致停止，查看重复坐标、滚动边界、空字段或空复制缓冲区。不要自动重复上一次输入。
 - 单独复查审批流程可运行 `node --test scripts/lab.test.cjs`。状态机见 [execution.rs](../src/execution.rs)，IPC 见 [lab.rs](../desktop/src/lab.rs)。
 - 旧版开发记录中的测试数和退出码仅适用于相应历史版本。当前检查方式见[验收清单](verification.md)。
+
+## v0.4.0 开发记录 · 本地目标规划
+
+**基线**　Git 版本 dbb00b5。单轮规划作为可选功能加入工作台。离线模式和命令行都不要求安装 Ollama。
+
+1. 将网络适配器和规划校验放进独立的 [planner](../planner/Cargo.toml) 包。桌面端引用规划器，规划器单向引用核心库，避免命令行引入桌面或 HTTP 依赖。同步三个包与锁文件至 0.4.0。
+2. 将离线便签模板与 Ollama 响应统一为 steps 数组。模型请求仅面向固定回环地址。禁用代理、跳转和自动重试，限制请求并发、响应长度、超时与格式。额外验证外层为 JSON 对象，避免结构体反序列化接受数组形式。
+3. 在工作台新增目标规划对话框，显示候选文本及替换提示。附图勾选仅适用于当次生成。目标改变、关闭、取消、静态帧版本不匹配或等待过期都会使候选失效。
+4. 单独验证 HTTP 协议。测试服务只在临时回环端口监听，读取完整的请求体后模拟助手响应、307 跳转、断线、延迟和超大返回值。检查并行请求与取消，确保新请求不依赖旧请求的成功完成。
+5. 将规划器格式检查、锁定版本测试和 Clippy 接入 scripts/check.ps1。扩展 WebView2 桌面测试，沿用自建测试窗口与合成图片，测试路径不会向本机推理服务发送数据。
+
+### 分项验证
+
+```powershell
+cargo test --manifest-path planner/Cargo.toml --locked --target-dir target
+cargo clippy --manifest-path planner/Cargo.toml --locked --release --all-targets --target-dir target -- -D warnings
+.\scripts\check.ps1
+```
+
+本轮通过核心 Rust 13 项、规划器 Rust 8 项、Node.js 前端 4 项、桌面集成断言 46 个，以及格式检查、Clippy 和 Release 构建。Windows 桌面运行无需 Node.js。完整开发验证需要 Node.js，未安装时脚本会提示跳过前端单元测试。
+
+### 后续维护
+
+- 本次未探测到运行中的 Ollama 服务。没有下载模型或把真实截图交给模型。真实推理质量、延迟和本机模型兼容性见[待验收项](verification.md)。
+- 增加新模型来源时，更新 [规划器实现](../planner/src/lib.rs) 的来源校验、协议适配、网络目的地约束和数据说明，再补充测试。不要把模型的原始响应直接传入隔离会话。
+- 生成失败不修改编辑框。排查先区分本机端口、模型名、附图能力、JSON 格式和步骤校验。不要依靠打印原始用户请求或图片定位错误。

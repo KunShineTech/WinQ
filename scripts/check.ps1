@@ -15,6 +15,9 @@ try {
     }
     Invoke-WinQCheck @('fmt','--check')
     Invoke-WinQCheck @('fmt','--manifest-path','desktop/Cargo.toml','--check')
+    Invoke-WinQCheck @('fmt','--manifest-path','planner/Cargo.toml','--check')
+    Invoke-WinQCheck @('test','--locked','--manifest-path','planner/Cargo.toml','--target-dir','target')
+    Invoke-WinQCheck @('clippy','--locked','--release','--manifest-path','planner/Cargo.toml','--all-targets','--target-dir','target','--','-D','warnings')
     Invoke-WinQCheck @('test','--locked')
     Invoke-WinQCheck @('clippy','--locked','--all-targets','--','-D','warnings')
     Invoke-WinQCheck @('clippy','--locked','--release','--manifest-path','desktop/Cargo.toml','--target-dir','target','--','-D','warnings')

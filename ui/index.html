@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WinQ · 羽令</title><link rel="stylesheet" href="style.css">
-<script src="observe.js" defer></script><script src="app.js" defer></script>
+<script src="observe.js" defer></script><script src="app.js" defer></script><script src="planner.js" defer></script>
 </head>
 <body>
 <header><strong><svg width="36" height="36" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#163c39"/><path fill="#8ef1cf" d="M7 17L56 12 38 52 30 35 45 22 24 30Z"/></svg>WinQ <span>羽令</span></strong>
-<div class="tag">●　本地运行 · v0.3</div></header>
+<div class="tag">●　隔离执行 · v0.4</div></header>
 <main>
 <section>
-<h1>指令工作台</h1><p>每行一个动作，也可以用分号分隔。</p>
+<div class="row"><h1>指令工作台</h1><button id="openPlanner">目标规划</button></div><p>每行一个动作，也可以用分号分隔。</p>
 <label for="input">我的指令</label>
 <textarea id="input" spellcheck="false" maxlength="2000" placeholder="点击 500 320；输入 羽令"></textarea>
 <div class="examples"><button data-i="0">便签示例</button><button data-i="1">浏览示例</button><button data-i="2">定位示例</button><button id="clear">清空</button></div>
@@ -40,4 +40,23 @@
 <ol id="steps"></ol>
 </article>
 </main>
+<dialog id="planner" aria-labelledby="plannerTitle">
+<div class="row"><h1 id="plannerTitle">目标规划</h1>
+<select id="provider" aria-label="规划来源"><option value="demo">离线示例</option><option value="ollama">本机 Ollama</option></select></div>
+<p>生成一组候选指令，核对后再决定是否采用。</p>
+<label for="goal">你想完成什么？</label>
+<input id="goal" maxlength="500" placeholder="例如：记下 明天上午十点开会" autocomplete="off">
+<div id="offlineOptions">
+<div class="examples"><button data-goal="记下 明天上午十点开会">简单便签</button><button data-goal="写便签：本周计划｜完成 WinQ 验收">标题与正文</button><button data-goal="浏览便签">浏览列表</button></div>
+<p>离线示例仅支持以上三类固定句式，不调用模型。</p></div>
+<div id="localOptions" hidden>
+<label for="model">本机已安装的模型名</label>
+<input id="model" placeholder="填写 ollama list 中的模型名" autocomplete="off">
+<label class="consent"><input type="checkbox" id="attach"><span id="imageHint"></span></label>
+<p>目标及勾选的画面将发送至 127.0.0.1:11434。请确认本机服务及模型可信，附图需要视觉模型。</p></div>
+<button id="generate">生成候选计划</button>
+<p id="feedback" role="status"></p>
+<ol id="draft"></ol>
+<div class="actions"><button id="cancelPlan">关闭</button><button id="adopt" disabled>采用并替换指令</button></div>
+</dialog>
 </body></html>

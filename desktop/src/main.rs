@@ -3,6 +3,29 @@ use tauri::Manager;
 mod frame;
 mod lab;
 mod observe;
+use winq_planner::{Candidate, Planner, Request};
+
+#[tauri::command]
+async fn propose(
+    window: tauri::WebviewWindow,
+    planner: tauri::State<'_, Planner>,
+    request: Request,
+) -> Result<Candidate, String> {
+    if window.label() != "main" {
+        return Err("仅工作台可生成计划".into());
+    }
+    if *window.app_handle().state::<bool>() && request.provider != "demo" {
+        return Err("自动测试仅启用离线示例".into());
+    }
+    planner.propose(request).await
+}
+
+#[tauri::command]
+fn cancel_plan(window: tauri::WebviewWindow, planner: tauri::State<'_, Planner>, id: u32) {
+    if window.label() == "main" {
+        planner.cancel(id);
+    }
+}
 
 #[tauri::command]
 fn preview(input: String) -> Result<Vec<winq::Step>, String> {
@@ -26,6 +49,7 @@ fn main() {
     let smoke = std::env::args().any(|a| a == "--smoke");
     tauri::Builder::default()
         .manage(smoke)
+        .manage(Planner::default())
         .manage(lab::Lab::default())
         .manage(observe::Catalog::default())
         .setup(move |app| {
@@ -56,6 +80,8 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             preview,
+            propose,
+            cancel_plan,
             smoke_result,
             observe::sources,
             observe::snapshot,
