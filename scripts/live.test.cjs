@@ -21,10 +21,10 @@ function page() {
     if(name.startsWith("cancel") || name==="forget")send();
     return response;
   }
-  const context=vm.createContext({el,window:{__TAURI__:{core:{invoke}},addEventListener:(key,fn)=>events[key]=fn},
+  const context=vm.createContext({el,TextDecoder,TextEncoder,window:{__TAURI__:{core:{invoke}},addEventListener:(key,fn)=>events[key]=fn},
     running:false,plan:[],performance:{now:()=>0},clearTimeout(){},setTimeout(){},document:{}});
   const run=code=>vm.runInContext(code,context);
-  run(source("observe.js"));run(source("region.js"));run(source("planner.js"));
+  run(source("observe.js"));run(source("controls.js"));run(source("region.js"));run(source("planner.js"));
   el("goal").value="原目标";
   el("provider").value="openai";
   return {el,run,messages,events};
@@ -123,4 +123,48 @@ test("losing capture clears consent instead of attaching the full frame",()=>{
   assert.equal(p.run("attachment"),null);
   assert.equal(p.el("attach").checked,false);
   assert.equal(p.messages.length,0);
+});
+
+test("semantic search combines words with exact control type",()=>{
+  const p=page();
+  p.run('const button={name:"WinQ 确认",kind:50000}');
+  assert.equal(p.run('matchesControl(button,"确认 winq 按钮","50000")'),true);
+  assert.equal(p.run('matchesControl(button,"确认","50004")'),false);
+  assert.equal(p.run('matchesControl(button,"确认 取消","")'),false);
+});
+test("control centers map to inclusive image endpoints",()=>{
+  const p=page();
+  assert.equal(p.run('controlCenter([79,159,1,1],{width:80,height:160}).join()'),"1000,1000");
+  assert.equal(p.run('controlCenter([0,0,80,160],{width:80,height:160}).join()'),"500,500");
+  assert.equal(p.run('controlCenter([0,0,1,1],{width:1,height:1}).join()'),"0,0");
+});
+test("a stale control snapshot cannot append a command",()=>{
+  const p=page();
+  p.run('observed={};inventory={frame:revision,rows:[]};revision++');
+  p.el("usePoint").onclick();
+  assert.equal(p.el("input").value,"");
+  assert.equal(p.messages.length,0);
+});
+
+test("invalid or truncated control data cannot produce a highlight",()=>{
+  const p=page();
+  p.run(`function sample(rect){
+    const json=new TextEncoder().encode(JSON.stringify({limited:false,rows:[{kind:50000,enabled:true,name:"ok",depth:1,rect}]}));
+    const bytes=new Uint8Array(20+4*4*4+json.length);
+    const header=new DataView(bytes.buffer);
+    header.setInt32(8,4,true);header.setInt32(12,4,true);bytes.set(json,84);
+    return bytes.buffer;
+  }`);
+  assert.equal(p.run("decodeControls(sample([0,0,4,4])).frame.byteLength"),84);
+  assert.throws(()=>p.run("decodeControls(sample([1,1,4,4]))"),/超出画面/);
+  assert.throws(()=>p.run("decodeControls(sample([0,0,4,4]).slice(0,84))"),/长度异常/);
+});
+test("cancelling inspection suppresses the late frame and control list",async()=>{
+  const p=page();p.el("windows").value="9-0";
+  const pending=p.run("inspectWindow()");
+  await p.run("cancelObservation()");
+  p.messages[0].send(null);await pending;
+  assert.equal(p.run("inventory"),null);
+  assert.equal(p.el("controlPanel").hidden,true);
+  assert.equal(p.el("notice").textContent,"已清除画面，指令仍保留。");
 });

@@ -35,7 +35,9 @@ function observationControls(active) {
   el("release").disabled=active || (!observed && !acquiring && el("picker").hidden);
   el("release").textContent=acquiring || !el("picker").hidden ? "取消采样" : "移除画面";
   el("capture").disabled=active || acquiring || !el("windows").value;
-  el("watch").disabled=el("capture").disabled;
+  el("inspect").disabled=el("watch").disabled=el("capture").disabled;
+  el("usePoint").disabled=active || acquiring || !selectedControl();
+  el("controlQuery").disabled=el("controlRows").disabled=el("controlType").disabled=active;
   if(watchSession) el("release").textContent="停止并保留";
   el("windows").disabled=active || acquiring;
   el("run").disabled=active || acquiring || !el("picker").hidden || !plan.length;
@@ -47,6 +49,7 @@ function observationControls(active) {
 }
 
 function dropFrame() {
+  clearControls();
   observed=null;
   const canvas=el("frame");
   canvas.hidden=true;
@@ -141,7 +144,7 @@ function chooseWindow() {
     menu.add(new Option("请选择目标窗口",""));
     for (const [key,title] of rows) menu.add(new Option(title,key));
     el("picker").hidden=false;
-    el("notice").textContent="可采样一帧或连续观察所选窗口（含标题栏，最多 60 秒）。Esc 停止。";
+    el("notice").textContent="识别控件会同时采样并读取控件名称，仅在本地显示。Esc 取消。";
   });
 }
 
@@ -243,5 +246,5 @@ function initObservation() {
   window.addEventListener("pagehide",()=>{if(watchSession) stopWatch("窗口已关闭")});
   el("windows").onchange=()=>observationControls(running);
   el("release").onclick=cancelObservation;
-  new ResizeObserver(()=>placeMarker(...marker)).observe(el("board"));
+  new ResizeObserver(()=>{placeMarker(...marker);outlineControl()}).observe(el("board"));
 }

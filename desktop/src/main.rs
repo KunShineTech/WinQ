@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 use tauri::Manager;
 mod frame;
+mod inspect;
 mod lab;
 mod observe;
 mod voice;
@@ -60,8 +61,18 @@ fn smoke_result(app: tauri::AppHandle, ok: bool, stage: u8, diagnostic: String) 
 }
 
 fn main() {
-    if std::env::args().nth(1).as_deref() == Some("--frame-helper") {
-        std::process::exit(if frame::helper().is_some() { 0 } else { 1 });
+    let mode = std::env::args().nth(1);
+    if matches!(
+        mode.as_deref(),
+        Some("--frame-helper" | "--controls-helper")
+    ) {
+        std::process::exit(
+            if frame::helper(mode.as_deref() == Some("--controls-helper")).is_some() {
+                0
+            } else {
+                1
+            },
+        );
     }
     let smoke = std::env::args().any(|a| a == "--smoke");
     tauri::Builder::default()
@@ -105,6 +116,7 @@ fn main() {
             smoke_result,
             observe::sources,
             observe::snapshot,
+            observe::controls,
             observe::watch_frame,
             voice::dictate,
             voice::cancel_voice,

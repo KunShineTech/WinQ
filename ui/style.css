@@ -86,3 +86,14 @@ ol{height:clamp(120px,20vh,280px)}
 #attachment #area{padding:5px 9px;font-size:13px}
 #regionInfo{color:#42655c;text-align:center;font-size:12px;padding:0 0 10px;border-bottom:1px solid #c9ded6;margin-bottom:10px}
 #outgoing{margin-top:7px}
+#inspect,#usePoint{white-space:nowrap;font-size:13px;color:#116b54;background:#def6ec;padding:8px 10px}
+#controlPanel{background:#f3f8f6;padding:12px;border-radius:12px;margin:10px 0}
+#controlPanel .row{gap:8px;flex-wrap:wrap}
+#controlPanel select,#controlQuery{font:inherit;font-size:13px;min-width:0;background:white;color:#16463e;border:1px solid #bdd6ce;border-radius:7px;padding:6px}
+#controlQuery{flex:1}
+#controlRows{width:100%;margin:8px 0}
+#controlRows option{padding:3px}
+#controlInfo{font-size:12px;color:#37645b}
+#highlight{position:absolute;pointer-events:none;outline:2px solid #ff902e;background:#ffbb3330;box-shadow:0 0 0 3px #fff9}
+#picker:not([hidden]){flex-wrap:wrap}
+#windows{flex-basis:100%}

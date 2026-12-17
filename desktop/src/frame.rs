@@ -169,6 +169,37 @@ pub fn fixture() -> Option<Target> {
         if hwnd.is_null() {
             return None;
         }
+        let button = CreateWindowExW(
+            0,
+            windows_sys::w!("BUTTON"),
+            windows_sys::w!("WinQ 确认"),
+            WS_CHILD | WS_VISIBLE,
+            8,
+            8,
+            80,
+            24,
+            hwnd,
+            null_mut(),
+            null_mut(),
+            null_mut(),
+        );
+        let password = CreateWindowExW(
+            0,
+            windows_sys::w!("EDIT"),
+            windows_sys::w!("fixture"),
+            WS_CHILD | WS_VISIBLE | ES_PASSWORD as u32,
+            8,
+            36,
+            80,
+            20,
+            hwnd,
+            null_mut(),
+            null_mut(),
+            null_mut(),
+        );
+        if button.is_null() || password.is_null() {
+            return None;
+        }
         ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         UpdateWindow(hwnd);
         // Owned by the smoke-test event thread until its process exits.
@@ -180,7 +211,7 @@ pub fn fixture() -> Option<Target> {
     }
 }
 
-pub fn helper() -> Option<()> {
+pub fn helper(inspect: bool) -> Option<()> {
     // Limit child lifetime even if the parent exits during a blocked Win32 call.
     std::thread::spawn(|| {
         std::thread::sleep(std::time::Duration::from_secs(8));
@@ -207,7 +238,26 @@ pub fn helper() -> Option<()> {
         if target(hwnd)? != expected {
             return None;
         }
-        let data = pixels(hwnd)?;
+        let before = bounds(hwnd)?;
+        let mut data = pixels(hwnd)?;
+        if inspect {
+            if bounds(hwnd)? != before
+                || target(hwnd)? != expected
+                || !data.starts_with(
+                    &before
+                        .into_iter()
+                        .flat_map(i32::to_le_bytes)
+                        .collect::<Vec<_>>(),
+                )
+            {
+                return None;
+            }
+            let extra = crate::inspect::inspect(windows::Win32::Foundation::HWND(hwnd), before)?;
+            if bounds(hwnd)? != before {
+                return None;
+            }
+            data.extend(extra);
+        }
         if target(hwnd)? != expected {
             return None;
         }

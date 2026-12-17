@@ -3647,17 +3647,19 @@ dependencies = [
 
 [[package]]
 name = "winq"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "winq-desktop"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
+ "serde_json",
  "tauri",
  "tauri-build",
+ "windows",
  "windows-sys 0.61.2",
  "winq",
  "winq-planner",
@@ -3665,7 +3667,7 @@ dependencies = [
 
 [[package]]
 name = "winq-planner"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "reqwest",
  "serde",

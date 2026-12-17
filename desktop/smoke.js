@@ -169,9 +169,23 @@
     stage++; check(jpeg.naturalWidth===40 && jpeg.naturalHeight===80);
     closePlanner();
     stage++; check(!attachment && !selector.width && get("area").value==="full" && !jpeg.hasAttribute("src"));
+    await chooseWindow();
+    get("windows").selectedIndex=1;
+    const controlKey=get("windows").value;
+    await inspectWindow();
+    stage++; check(!get("controlPanel").hidden && inventory?.rows.length>0);
+    get("controlQuery").value="确认 按钮";
+    refreshControls();
+    stage++; check(!inventory.rows.some(r=>r.kind===50004) && get("controlRows").length===1 && !get("highlight").hidden && selectedControl()?.name==="WinQ 确认");
+    stage++; check(await invokeObservation("controls",{key:controlKey}).then(()=>false,()=>true));
+    get("usePoint").click();
+    await settle();
+    stage++; check(get("input").value.includes("移动 ") && !running);
+    await cancelObservation();
+    stage++; check(!inventory && get("highlight").hidden && get("controlPanel").hidden && !get("controlRows").length);
     await invokeObservation("open_lab",{input:"点击 500 320；输入 WinQ；等待 500；按键 Enter"});
     ok=true;
   } finally {
-    if (!ok) await window.__TAURI__.core.invoke("smoke_result",{ok,stage,diagnostic:[typeof initObservation,typeof fill,get("status").textContent,get("error").textContent,get("notice").textContent,get("voiceInfo").textContent].join(" / ")});
+    if (!ok) await window.__TAURI__.core.invoke("smoke_result",{ok,stage,diagnostic:[stage===70?JSON.stringify(inventory):"",typeof initObservation,typeof fill,get("status").textContent,get("error").textContent,get("notice").textContent,get("voiceInfo").textContent].join(" / ")});
   }
 })();

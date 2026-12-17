@@ -125,7 +125,20 @@ pub async fn snapshot(
         return Err("仅工作台可采样".into());
     }
     let epoch = state.epoch.load(Ordering::SeqCst);
-    sample(&state, state.take(&key)?, epoch).await
+    sample(&state, state.take(&key)?, epoch, false).await
+}
+
+#[tauri::command]
+pub async fn controls(
+    window: tauri::WebviewWindow,
+    key: String,
+    state: State<'_, Catalog>,
+) -> Result<Response, String> {
+    if window.label() != "main" {
+        return Err("仅工作台可识别控件".into());
+    }
+    let epoch = state.epoch.load(Ordering::SeqCst);
+    sample(&state, state.take(&key)?, epoch, true).await
 }
 
 #[tauri::command]
@@ -139,30 +152,46 @@ pub async fn watch_frame(
         return Err("仅工作台可观察".into());
     }
     let epoch = state.epoch.load(Ordering::SeqCst);
-    let result = sample(&state, state.next(key, first)?, epoch).await;
+    let result = sample(&state, state.next(key, first)?, epoch, false).await;
     if result.is_err() && state.epoch.load(Ordering::SeqCst) == epoch {
         state.end_watch()
     }
     result
 }
 
-async fn sample(state: &Catalog, t: Target, epoch: u64) -> Result<Response, String> {
+async fn sample(state: &Catalog, t: Target, epoch: u64, inspect: bool) -> Result<Response, String> {
     let request = format!("{}\n{}\n{}", t.hwnd, t.pid, t.title);
     let generation = state.epoch.clone();
     let data = tauri::async_runtime::spawn_blocking(move || {
-        collect(request, || generation.load(Ordering::SeqCst) != epoch)
+        collect(request, inspect, || {
+            generation.load(Ordering::SeqCst) != epoch
+        })
     })
     .await
     .map_err(|_| "采样任务异常")??;
     Ok(Response::new(data))
 }
-fn collect(request: String, canceled: impl Fn() -> bool) -> Result<Vec<u8>, String> {
-    let err = "无法读取该窗口，请确认窗口可见且未变化，或改用离线图片";
+fn collect(request: String, inspect: bool, canceled: impl Fn() -> bool) -> Result<Vec<u8>, String> {
+    let limit = frame::MAX_BYTES
+        + if inspect {
+            crate::inspect::MAX_EXTRA
+        } else {
+            0
+        };
+    let err = if inspect {
+        "无法读取控件，请重新选择窗口或改用单帧采样"
+    } else {
+        "无法读取该窗口，请确认窗口可见且未变化，或改用离线图片"
+    };
     if canceled() {
         return Err("已取消".into());
     }
     let mut child = Command::new(std::env::current_exe().map_err(|_| err)?)
-        .arg("--frame-helper")
+        .arg(if inspect {
+            "--controls-helper"
+        } else {
+            "--frame-helper"
+        })
         .creation_flags(0x08000000)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -172,9 +201,7 @@ fn collect(request: String, canceled: impl Fn() -> bool) -> Result<Vec<u8>, Stri
     let output = child.stdout.take().ok_or(err)?;
     let reader = std::thread::spawn(move || {
         let mut data = Vec::new();
-        output
-            .take(frame::MAX_BYTES as u64 + 1)
-            .read_to_end(&mut data)?;
+        output.take(limit as u64 + 1).read_to_end(&mut data)?;
         Ok::<_, std::io::Error>(data)
     });
     let start = Instant::now();
@@ -204,7 +231,7 @@ fn collect(request: String, canceled: impl Fn() -> bool) -> Result<Vec<u8>, Stri
     let _ = child.wait();
     let data = reader.join().map_err(|_| err)?.map_err(|_| err)?;
     result?;
-    if canceled() || data.len() <= 20 || data.len() > frame::MAX_BYTES {
+    if canceled() || data.len() <= 20 || data.len() > limit {
         return Err(err.into());
     }
     Ok(data)
