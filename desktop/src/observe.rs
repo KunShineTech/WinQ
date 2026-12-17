@@ -21,6 +21,7 @@ struct Watch {
 #[derive(Default)]
 pub struct Catalog {
     watch: Mutex<Option<Watch>>,
+    inspection: Mutex<Option<(String, Target, Instant)>>,
     entries: Mutex<(u64, Vec<Target>)>,
     epoch: std::sync::Arc<AtomicU64>,
 }
@@ -70,6 +71,9 @@ pub fn forget(window: tauri::WebviewWindow, state: State<'_, Catalog>) {
 impl Catalog {
     fn end_watch(&self) {
         self.epoch.fetch_add(1, Ordering::SeqCst);
+        if let Ok(mut item) = self.inspection.lock() {
+            *item = None;
+        }
         if let Ok(mut guard) = self.watch.lock() {
             *guard = None;
         }
@@ -138,7 +142,43 @@ pub async fn controls(
         return Err("仅工作台可识别控件".into());
     }
     let epoch = state.epoch.load(Ordering::SeqCst);
-    sample(&state, state.take(&key)?, epoch, true).await
+    let target = state.take(&key)?;
+    inspect_once(&state, key, target, epoch).await
+}
+
+async fn inspect_once(
+    state: &Catalog,
+    key: String,
+    target: Target,
+    epoch: u64,
+) -> Result<Response, String> {
+    let result = sample(state, target.clone(), epoch, true).await?;
+    let mut guard = state.inspection.lock().map_err(|_| "控件快照不可用")?;
+    if state.epoch.load(Ordering::SeqCst) != epoch {
+        return Err("已取消".into());
+    }
+    *guard = Some((key, target, Instant::now()));
+    Ok(result)
+}
+
+#[tauri::command]
+pub async fn refresh_controls(
+    window: tauri::WebviewWindow,
+    key: String,
+    state: State<'_, Catalog>,
+) -> Result<Response, String> {
+    if window.label() != "main" {
+        return Err("仅工作台可重新识别".into());
+    }
+    let epoch = state.epoch.load(Ordering::SeqCst);
+    let (_, target, _) = state
+        .inspection
+        .lock()
+        .map_err(|_| "控件快照不可用")?
+        .take()
+        .filter(|(k, _, t)| k == &key && t.elapsed() < Duration::from_secs(120))
+        .ok_or("控件快照已失效，请重新选择窗口")?;
+    inspect_once(&state, key, target, epoch).await
 }
 
 #[tauri::command]

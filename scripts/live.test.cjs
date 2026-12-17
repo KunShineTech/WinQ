@@ -168,3 +168,60 @@ test("cancelling inspection suppresses the late frame and control list",async()=
   assert.equal(p.el("controlPanel").hidden,true);
   assert.equal(p.el("notice").textContent,"已清除画面，指令仍保留。");
 });
+
+function lookupPage(){
+  const p=page();
+  p.el("locator").showModal=function(){this.open=true};
+  p.run(`observed={width:80,height:60};
+    const row={name:"保存",kind:50000,depth:1,enabled:true,rect:[1,2,10,10]};
+    inventory={rows:[{...row,name:"窗口",depth:0},row,{...row,name:"",depth:1},{...row,name:"取消",enabled:false}],frame:revision};
+    function point(){}`);
+  const list=p.el("controlRows");
+  Object.defineProperty(list,"value",{get(){return String(this.selectedIndex)},set(n){this.selectedIndex=Number(n)}});
+  return p;
+}
+async function requestLookup(p){
+  const opening=p.run("openLookup()");
+  assert.equal(p.messages.length,1);
+  p.messages[0].send({model:"sample",endpoint:"http://127.0.0.1:8080"});
+  await opening;
+  p.el("intent").value="保留更改";
+  return p.run("sendLookup()");
+}
+test("lookup sends only reviewed names and roles and never appends input",async()=>{
+  const p=lookupPage(), job=requestLookup(p);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(p.messages[1].name,"locate_control");
+  assert.equal(JSON.stringify(p.messages[1].args.request.entries),'[{"name":"保存","role":"按钮"}]');
+  p.messages[1].send(1);await job;
+  assert.equal(p.el("controlRows").value,"1");
+  assert.equal(p.el("input").value,"");
+  assert.equal(p.el("candidateList").textContent,"");
+});
+test("canceled lookup ignores late matches",async()=>{
+  const p=lookupPage(),job=requestLookup(p);
+  await new Promise(resolve=>setImmediate(resolve));
+  p.run("closeLookup()");
+  p.messages[1].send(1);await job;
+  assert.equal(p.messages[2].name,"cancel_plan");
+  assert.equal(p.el("controlRows").selectedIndex,-1);
+});
+test("a duplicate name cannot be silently selected",async()=>{
+  const p=lookupPage();
+  p.run("inventory.rows.push({...row})");
+  const job=requestLookup(p);
+  await new Promise(resolve=>setImmediate(resolve));
+  p.messages[1].send(1);await job;
+  assert.equal(p.el("controlRows").selectedIndex,-1);
+  assert.equal(p.el("usePoint").disabled,true);
+});
+test("re-identification uses the new rectangle and rejects partial or changed snapshots",()=>{
+  const p=lookupPage();
+  p.run("inventory.rows[1]={...row,rect:[20,30,10,10]}; restoreControl({row,unique:true})");
+  assert.match(p.el("controlInfo").textContent,/20, 30/);
+  for(const change of ["inventory.limited=true","inventory.limited=false;inventory.rows[1].depth++","inventory.rows=[]"]){
+    p.run(change+";restoreControl({row,unique:true})");
+    assert.equal(p.el("controlRows").selectedIndex,-1);
+    assert.equal(p.el("usePoint").disabled,true);
+  }
+});

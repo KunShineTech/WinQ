@@ -150,7 +150,7 @@ el("board").onclick = e => {
   point(x,y);
 };
 document.addEventListener("keydown", e => {
-  if (e.isComposing || el("planner").open) return;
+  if (e.isComposing || el("locator").open || el("planner").open) return;
   if (e.key === "Escape") { if (running) stop(); else cancelObservation(); }
   if (e.ctrlKey && e.key === "Enter") { e.preventDefault(); play() }
 });

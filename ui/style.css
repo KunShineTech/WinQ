@@ -97,3 +97,12 @@ ol{height:clamp(120px,20vh,280px)}
 #highlight{position:absolute;pointer-events:none;outline:2px solid #ff902e;background:#ffbb3330;box-shadow:0 0 0 3px #fff9}
 #picker:not([hidden]){flex-wrap:wrap}
 #windows{flex-basis:100%}
+#locator{width:min(510px,92vw);max-height:90vh;border:0;border-radius:16px;color:#173c38;padding:24px}
+#locator::backdrop{background:#0d2e2d60}
+#locateHost,#locateStatus{overflow-wrap:anywhere;color:#885022}
+#locator label{display:block;margin:16px 0 6px}
+#intent{width:100%;font:inherit;padding:10px;border:1px solid #b7d0c8;border-radius:8px}
+#candidateList{padding:12px;background:#eff7f3;white-space:pre-wrap;overflow-wrap:anywhere;max-height:200px;overflow:auto;font:14px/1.65 "Microsoft YaHei",sans-serif}
+#sendLookup,#askControl{background:#126956;color:white}
+#refreshControl,#askControl{font-size:13px;padding:7px 12px}
+#locateStatus{margin-bottom:8px}

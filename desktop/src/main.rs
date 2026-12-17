@@ -31,6 +31,18 @@ async fn propose(
 }
 
 #[tauri::command]
+async fn locate_control(
+    window: tauri::WebviewWindow,
+    planner: tauri::State<'_, Planner>,
+    request: winq_planner::Lookup,
+) -> Result<usize, String> {
+    if window.label() != "main" || *window.app_handle().state::<bool>() {
+        return Err("仅正常运行的工作台可请求模型定位".into());
+    }
+    planner.locate(request).await
+}
+
+#[tauri::command]
 fn cancel_plan(window: tauri::WebviewWindow, planner: tauri::State<'_, Planner>, id: u32) {
     if window.label() == "main" {
         planner.cancel(id);
@@ -117,6 +129,8 @@ fn main() {
             observe::sources,
             observe::snapshot,
             observe::controls,
+            observe::refresh_controls,
+            locate_control,
             observe::watch_frame,
             voice::dictate,
             voice::cancel_voice,

@@ -183,6 +183,25 @@
     stage++; check(get("input").value.includes("移动 ") && !running);
     await cancelObservation();
     stage++; check(!inventory && get("highlight").hidden && get("controlPanel").hidden && !get("controlRows").length);
+    stage++; check(await invokeObservation("refresh_controls",{key:controlKey}).then(()=>false,()=>true));
+    await chooseWindow();
+    get("windows").selectedIndex=1;
+    await inspectWindow();
+    get("controlQuery").value="确认 按钮";
+    refreshControls();
+    const oldFrame=revision,unchanged=get("input").value;
+    await get("refreshControl").onclick();
+    stage++; check(revision>oldFrame && selectedControl()?.name==="WinQ 确认" && get("input").value===unchanged);
+    await openLookup();
+    stage++; check(get("locator").open && get("candidateList").textContent.includes("WinQ 确认") && get("locateHost").textContent.includes(settings.endpoint));
+    get("intent").value="继续确认";
+    get("sendLookup").click();
+    stage++; check(!lookup.id && !get("sendLookup").disabled);
+    await sendLookup();
+    stage++; check(get("lookupInfo").textContent.includes("仅正常运行") && get("usePoint").disabled);
+    closeLookup();
+    stage++; check(!get("locator").open && !get("candidateList").textContent && !get("intent").value && get("input").value===unchanged);
+    await cancelObservation();
     await invokeObservation("open_lab",{input:"点击 500 320；输入 WinQ；等待 500；按键 Enter"});
     ok=true;
   } finally {

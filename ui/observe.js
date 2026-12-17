@@ -36,6 +36,8 @@ function observationControls(active) {
   el("release").textContent=acquiring || !el("picker").hidden ? "取消采样" : "移除画面";
   el("capture").disabled=active || acquiring || !el("windows").value;
   el("inspect").disabled=el("watch").disabled=el("capture").disabled;
+  el("askControl").disabled=active || acquiring || !inventory;
+  el("refreshControl").disabled=active || acquiring || !selectedControl()?.name.trim();
   el("usePoint").disabled=active || acquiring || !selectedControl();
   el("controlQuery").disabled=el("controlRows").disabled=el("controlType").disabled=active;
   if(watchSession) el("release").textContent="停止并保留";

@@ -5,7 +5,9 @@ use std::{sync::Mutex, time::Duration};
 use tokio::sync::oneshot;
 
 mod config;
+mod locate;
 pub use config::{config, Config};
+pub use locate::Lookup;
 const LOCAL: &str = "http://127.0.0.1:11434/api/chat";
 const LIMIT: usize = 65536;
 const CANCEL: &str = "已取消规划";
@@ -169,6 +171,14 @@ async fn infer(req: &Request, url: &str, timeout: Duration) -> Result<String, St
     } else {
         None
     };
+    send(payload(req, settings), settings, url, timeout).await
+}
+async fn send(
+    body: Value,
+    settings: Option<&Config>,
+    url: &str,
+    timeout: Duration,
+) -> Result<String, String> {
     let client = reqwest::Client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
@@ -191,7 +201,7 @@ async fn infer(req: &Request, url: &str, timeout: Duration) -> Result<String, St
     let mut res = client
         .post(url)
         .header("Content-Type", "application/json")
-        .body(payload(req, settings).to_string())
+        .body(body.to_string())
         .send()
         .await
         .map_err(report)?;
@@ -209,7 +219,7 @@ async fn infer(req: &Request, url: &str, timeout: Duration) -> Result<String, St
         bytes.extend_from_slice(&chunk);
     }
     let v: Value = serde_json::from_slice(&bytes).map_err(|_| BAD)?;
-    if req.provider == "openai" {
+    if settings.is_some() {
         let choices = v["choices"].as_array().ok_or(BAD)?;
         if choices.len() != 1 || choices[0]["finish_reason"] != "stop" || !v["error"].is_null() {
             return Err(BAD.into());
@@ -267,27 +277,41 @@ impl Planner {
     }
     async fn run(&self, req: Request, url: &str, timeout: Duration) -> Result<Candidate, String> {
         validate(&req)?;
+        let answer = self
+            .exclusive(req.id, async {
+                if req.provider == "demo" {
+                    demo(&req.goal)
+                } else {
+                    infer(&req, url, timeout).await
+                }
+            })
+            .await?;
+        parse(&req, &answer)
+    }
+    async fn exclusive(
+        &self,
+        id: u32,
+        task: impl std::future::Future<Output = Result<String, String>>,
+    ) -> Result<String, String> {
         let (tx, rx) = oneshot::channel();
         {
             let mut slot = self.0.lock().map_err(|_| "规划器不可用")?;
             if slot.is_some() {
                 return Err("已有规划请求，请等待或取消".into());
             }
-            *slot = Some((req.id, tx));
+            *slot = Some((id, tx));
         }
         let answer = tokio::select! {
             biased;
             _=rx=>return Err(CANCEL.into()),
-            value=async{
-                if req.provider=="demo"{demo(&req.goal)}else{infer(&req,url,timeout).await}
-            }=>value
+            value=task=>value
         };
         let mut slot = self.0.lock().map_err(|_| "规划器不可用")?;
-        if !slot.as_ref().is_some_and(|(id, _)| *id == req.id) {
+        if !slot.as_ref().is_some_and(|(key, _)| *key == id) {
             return Err(CANCEL.into());
         }
         *slot = None;
-        parse(&req, &answer?)
+        answer
     }
 }
 #[cfg(test)]

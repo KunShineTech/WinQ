@@ -7,7 +7,7 @@
 </head>
 <body>
 <header><strong><svg width="36" height="36" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#163c39"/><path fill="#8ef1cf" d="M7 17L56 12 38 52 30 35 45 22 24 30Z"/></svg>WinQ <span>羽令</span></strong>
-<div class="tag">●　控件定位 · v0.9</div></header>
+<div class="tag">●　语义定位 · v0.10</div></header>
 <main>
 <section>
 <div class="row"><h1>指令工作台</h1><button id="openPlanner">目标规划</button></div><p>每行一个动作，也可以用分号分隔。</p>
@@ -41,6 +41,8 @@
 <div id="controlPanel" hidden>
 <div class="row"><input id="controlQuery" type="search" autocomplete="off" placeholder="搜索控件名称或类型" aria-label="搜索控件"><select id="controlType" aria-label="控件类型"></select><small id="controlCount"></small></div>
 <select id="controlRows" size="4" aria-label="窗口控件层级"></select>
+<div class="row"><button id="askControl">模型定位…</button><button id="refreshControl">重新识别所选控件</button></div>
+<p id="locateStatus" role="status"></p>
 <div class="row"><span id="controlInfo" role="status"></span><button id="usePoint">追加移动指令</button></div>
 </div>
 <div class="row"><h2>动作序列</h2><small id="status" role="status">等待指令</small></div>
@@ -74,5 +76,15 @@
 <div id="forecast" hidden></div>
 <ol id="draft"></ol>
 <div class="actions"><button id="cancelPlan">关闭</button><button id="adopt" disabled>采用并替换指令</button></div>
+</dialog>
+<dialog id="locator" aria-labelledby="locateTitle">
+<h2 id="locateTitle">用自然语言定位控件</h2>
+<p id="locateHost"></p>
+<label for="intent">想找哪个控件？</label>
+<input id="intent" maxlength="200" autocomplete="off" placeholder="例如：保留当前文档的修改">
+<p id="candidateCount"></p>
+<pre id="candidateList"></pre>
+<p id="lookupInfo" role="status"></p>
+<div class="actions"><button id="quitLookup">取消</button><button id="sendLookup" disabled>发送并定位</button></div>
 </dialog>
 </body></html>
