@@ -1,4 +1,4 @@
-# 目标规划与模型接入 · v0.4.0
+# 目标规划与模型接入 · v0.5.0
 
 [文档索引](README.md) · [Rust 规划器](../planner/src/lib.rs) · [前端](../ui/planner.js) · [审批协议](execution.md) · [验收清单](verification.md)
 
@@ -62,6 +62,7 @@ flowchart TD
 
 | 边界 | 输入与输出 | 约束 |
 |---|---|---|
+| [语音入口](live.md) | 单句识别 → 可编辑目标 | 打断使旧候选失效，不会自动生成 |
 | [工作台](../ui/planner.js) | 目标、来源、模型名、可选 JPEG → 候选列表 | 只从当前画布读取静态图。没有新采屏、录音或历史记录 |
 | [Tauri 宿主](../desktop/src/main.rs) | `propose`、`cancel_plan` | 校验调用窗口为 main。自动冒烟模式禁止连接模型服务 |
 | [规划器](../planner/src/lib.rs) | `Request` → `Candidate` | 共享槽位只允许一个活动请求，取消按 id 匹配。网络请求支持中断 |

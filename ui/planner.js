@@ -16,6 +16,7 @@ function optionsChanged() {
   invalidateDraft();
   const local=el("provider").value==="ollama";
   const lan=el("provider").value==="openai";
+  el("voiceInfo").textContent=local || lan ? voiceHelp : "本地听写支持「记下」加内容或「浏览便签」。点击后开启麦克风。";
   if(!el("model").readOnly) ollamaName=el("model").value;
   el("model").readOnly=lan;
   el("model").value=lan?lanModel:ollamaName;
@@ -31,6 +32,7 @@ function optionsChanged() {
 }
 
 function busyPlanner(on) {
+  el("dictate").textContent=on?"打断并听写":"语音输入";
   for (const id of ["provider","goal","model","generate"]) el(id).disabled=on;
   el("attach").disabled=on || !observed;
   el("cancelPlan").textContent=on?"取消请求":"关闭";
@@ -39,6 +41,7 @@ function busyPlanner(on) {
 }
 
 function closePlanner() {
+  stopVoice();
   const id=pendingId;
   pendingId=null;
   if (id!==null) invokeObservation("cancel_plan",{id}).catch(()=>{});
@@ -65,7 +68,7 @@ function jpgFrame() {
 }
 
 async function generatePlan() {
-  if(pendingId!==null || !dialog.open) return;
+  if(pendingId!==null || voiceId!==null || !dialog.open) return;
   const goal=el("goal").value.trim();
   if(!goal) return invalidateDraft("请先填写目标。");
   const provider=el("provider").value;
@@ -100,6 +103,7 @@ el("openPlanner").onclick=()=>{
   if(running || acquiring || !el("picker").hidden) return;
   el("provider").value="openai";
   optionsChanged();
+  voiceControls(false);
   dialog.showModal();
   el("goal").focus();
 };
@@ -111,7 +115,7 @@ dialog.querySelectorAll("[data-goal]").forEach(b=>b.onclick=()=>{
 });
 el("generate").onclick=generatePlan;
 el("cancelPlan").onclick=closePlanner;
-dialog.oncancel=e=>{e.preventDefault();closePlanner()};
+dialog.oncancel=e=>{e.preventDefault();if(voiceId!==null) stopVoice();else closePlanner()};
 el("adopt").onclick=()=>{
   if(!candidate || candidate.frame!==revision || candidate.expires<=performance.now())
     return invalidateDraft("候选计划已失效，请重新生成。");
@@ -119,3 +123,51 @@ el("adopt").onclick=()=>{
   closePlanner();
   fill(lines);
 };
+
+let voiceId=null, voiceSerial=0;
+const voiceHelp="点击后开启麦克风，本地听写一句中文。语音会中断当前规划，不会自动提交。";
+function voiceControls(active, message=voiceHelp){
+  busyPlanner(active);
+  el("generate").textContent="生成候选计划";
+  el("cancelPlan").textContent="关闭";
+  el("dictate").textContent=active?"取消听写":pendingId!==null?"打断并听写":"语音输入";
+  el("dictate").setAttribute("aria-pressed",String(active));
+  el("voiceInfo").classList.toggle("listening",active);
+  el("voiceInfo").textContent=message;
+}
+
+function stopVoice(){
+  if(voiceId===null)return;
+  const id=voiceId;
+  voiceId=null;
+  voiceControls(false,"已停止听写，未替换目标。");
+  return invokeObservation("cancel_voice",{id}).catch(()=>{});
+}
+
+async function speakGoal(){
+  if(!dialog.open)return;
+  if(voiceId!==null)return stopVoice();
+  const old=pendingId;
+  pendingId=null;
+  const id=voiceId=voiceSerial=Math.max(Date.now(),voiceSerial+1);
+  invalidateDraft();
+  el("attach").checked=false;
+  voiceControls(true,"正在启动本地听写，请说一句中文。按 Esc 可取消。");
+  try{
+    if(old!==null)await invokeObservation("cancel_plan",{id:old});
+    if(voiceId!==id || !dialog.open)return;
+    const text=await invokeObservation("dictate",{id,notes:el("provider").value==="demo"});
+    if(voiceId!==id || !dialog.open)return;
+    voiceId=null;
+    voiceControls(false,"听写完成，请先核对文字。仅点击生成后才会提交目标。");
+    el("goal").value=text;
+    el("goal").focus();
+  }catch(e){
+    if(voiceId!==id)return;
+    voiceId=null;
+    voiceControls(false,String(e.message||e));
+  }
+}
+el("dictate").onclick=e=>{if(e.isTrusted) speakGoal()};
+window.addEventListener("blur",stopVoice);
+window.addEventListener("pagehide",stopVoice);

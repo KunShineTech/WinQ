@@ -8,7 +8,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "cargo $CargoArgs failed" }
     }
     if (Get-Command node -ErrorAction SilentlyContinue) {
-        & node --test scripts/lab.test.cjs
+        & node --test scripts/lab.test.cjs scripts/live.test.cjs
         if ($LASTEXITCODE -ne 0) { throw "WinQ UI tests failed" }
     } else {
         Write-Warning "Node.js unavailable. Skipping the isolated UI tests."

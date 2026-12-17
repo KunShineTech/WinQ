@@ -1,6 +1,7 @@
 "use strict";
 // A still image has its own pixel grid. Only a window frame has a desktop origin.
 let observed = null, revision = 0, acquiring = false, marker = [500,500];
+let watchSession=null;
 const invokeObservation = (name,args) => window.__TAURI__.core.invoke(name,args);
 const idleHint = "点击画布添加坐标，范围 0–1000。仅预演。";
 
@@ -33,6 +34,8 @@ function observationControls(active) {
   el("release").disabled=active || (!observed && !acquiring && el("picker").hidden);
   el("release").textContent=acquiring || !el("picker").hidden ? "取消采样" : "移除画面";
   el("capture").disabled=active || acquiring || !el("windows").value;
+  el("watch").disabled=el("capture").disabled;
+  if(watchSession) el("release").textContent="停止并保留";
   el("windows").disabled=active || acquiring;
   el("run").disabled=active || acquiring || !el("picker").hidden || !plan.length;
   el("lab").disabled=el("run").disabled;
@@ -56,6 +59,7 @@ function closePicker() {
 }
 
 function cancelObservation() {
+  if (watchSession) return stopWatch("已停止观察");
   if (running) return;
   ++revision;
   acquiring=false;
@@ -133,7 +137,7 @@ function chooseWindow() {
     menu.add(new Option("请选择目标窗口",""));
     for (const [key,title] of rows) menu.add(new Option(title,key));
     el("picker").hidden=false;
-    el("notice").textContent="只读取所选窗口的一帧，包括标题栏。按 Esc 取消。";
+    el("notice").textContent="可采样一帧或连续观察所选窗口（含标题栏，最多 60 秒）。Esc 停止。";
   });
 }
 
@@ -143,6 +147,11 @@ function sampleWindow() {
   return acquire("正在采样，按 Esc 取消…",async current=>{
     const bytes=await invokeObservation("snapshot",{key});
     if (!current()) return;
+    paintWindow(bytes);
+  });
+}
+
+function paintWindow(bytes) {
     if (!(bytes instanceof ArrayBuffer) || bytes.byteLength<20) throw new Error("无法识别采样数据");
     const view=new DataView(bytes);
     const [left,top,width,height,dpi]=[0,4,8,12,16].map(i=>view.getInt32(i,true));
@@ -150,7 +159,70 @@ function sampleWindow() {
     if (bytes.byteLength!==20+width*height*4) throw new Error("采样数据不完整");
     const image=new ImageData(new Uint8ClampedArray(bytes,20),width,height);
     showStill({width,height,dpi,origin:[left,top]},ctx=>ctx.putImageData(image,0,0));
-  });
+}
+
+// Compare a sparse grid for a change hint. The entire frame is always displayed.
+function signature(bytes) {
+  const pixels=new Uint8Array(bytes,20);
+  const stride=4*Math.max(1,Math.floor(pixels.length/4/4096));
+  let h=2166136261;
+  for(let i=0;i<pixels.length;i+=stride){
+    h=Math.imul(h^(pixels[i]|pixels[i+1]<<8|pixels[i+2]<<16),16777619);
+  }
+  return h;
+}
+
+function stopWatch(reason) {
+  const session=watchSession;
+  if(!session) return;
+  watchSession=null;
+  clearTimeout(session.next);
+  clearTimeout(session.limit);
+  ++revision;
+  acquiring=false;
+  el("board").classList.remove("live");
+  el("release").classList.remove("watching");
+  el("source").textContent=observed?"窗口快照":"模拟画布";
+  el("notice").textContent=reason+(observed?"，已保留最后一帧。":"。");
+  observationControls(running);
+  return invokeObservation("forget");
+}
+
+async function startWatch() {
+  const key=el("windows").value;
+  if(!key || acquiring || running || watchSession) return;
+  const session=watchSession={count:0,started:performance.now()};
+  acquiring=true;
+  ++revision;
+  closePicker();
+  dropFrame();
+  el("notice").textContent="正在观察所选窗口…";
+  el("release").classList.add("watching");
+  el("board").classList.add("live");
+  observationControls(false);
+  session.limit=setTimeout(()=>{if(session===watchSession)stopWatch("已到一分钟上限")},60000);
+  async function tick() {
+    if(session!==watchSession) return;
+    try{
+      const start=performance.now();
+      const data=await invokeObservation("watch_frame",{key,first:session.count===0});
+      if(session!==watchSession) return;
+      paintWindow(data);
+      ++revision;
+      const hash=signature(data);
+      const hint=session.count===0?"首帧":hash===session.hash?"抽样像素未变":"检测到变化";
+      session.hash=hash;
+      session.count++;
+      const elapsed=Math.round(performance.now()-start);
+      el("source").textContent="观察中";
+      el("notice").textContent="第 "+session.count+" 帧 · "+hint+" · 采样 "+elapsed+" ms · Esc 停止并保留";
+      if(session.count>=30) return stopWatch("已到 30 帧上限");
+      session.next=setTimeout(tick,2000);
+    } catch(e) {
+      if(session===watchSession) return stopWatch(String(e.message||e));
+    }
+  }
+  return tick();
 }
 
 function initObservation() {
@@ -162,6 +234,9 @@ function initObservation() {
   };
   el("choose").onclick=chooseWindow;
   el("capture").onclick=sampleWindow;
+  el("watch").onclick=startWatch;
+  document.addEventListener("visibilitychange",()=>{if(document.hidden && watchSession) stopWatch("窗口已隐藏，观察停止")});
+  window.addEventListener("pagehide",()=>{if(watchSession) stopWatch("窗口已关闭")});
   el("windows").onchange=()=>observationControls(running);
   el("release").onclick=cancelObservation;
   new ResizeObserver(()=>placeMarker(...marker)).observe(el("board"));

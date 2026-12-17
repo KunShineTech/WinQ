@@ -65,3 +65,12 @@ ol{height:clamp(120px,20vh,280px)}
 #draft li{display:block;overflow-wrap:anywhere;padding:7px 12px;background:#f4f8f6;margin-bottom:4px}
 #feedback{color:#884b13}
 @media(max-width:920px){#openPlanner{padding:6px}h1{font-size:20px}}
+#watch,#dictate{color:#116b54;background:#def6ec;font-size:13px;padding:8px 12px;white-space:nowrap}
+#capture{white-space:nowrap}
+#dictate[aria-pressed=true],#release.watching{background:#a83e25;color:#fff}
+#planner .voiceRow{margin-top:14px}
+#planner .voiceRow label{margin:0}
+#voiceInfo{margin:6px 0 10px;font-size:12px;line-height:1.55}
+#planner #voiceInfo.listening{color:#9c3821}
+#board.live{outline:2px solid #21a682;cursor:default}
+@media(max-width:900px){#picker:not([hidden]){flex-wrap:wrap}#windows{flex-basis:100%}}

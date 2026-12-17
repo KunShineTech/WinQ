@@ -11,8 +11,16 @@ use std::{
 };
 use tauri::{ipc::Response, State};
 
+struct Watch {
+    key: String,
+    target: Target,
+    started: Instant,
+    previous: Option<Instant>,
+    count: u32,
+}
 #[derive(Default)]
 pub struct Catalog {
+    watch: Mutex<Option<Watch>>,
     entries: Mutex<(u64, Vec<Target>)>,
     epoch: std::sync::Arc<AtomicU64>,
 }
@@ -26,6 +34,7 @@ pub fn sources(
     if window.label() != "main" {
         return Err("仅工作台可读取窗口".into());
     }
+    state.end_watch();
     let targets = if let Some(t) = fixture.inner() {
         vec![t.clone()]
     } else {
@@ -52,9 +61,57 @@ pub fn forget(window: tauri::WebviewWindow, state: State<'_, Catalog>) {
     if window.label() != "main" {
         return;
     }
-    state.epoch.fetch_add(1, Ordering::SeqCst);
+    state.end_watch();
     if let Ok(mut catalog) = state.entries.lock() {
         catalog.1.clear();
+    }
+}
+
+impl Catalog {
+    fn end_watch(&self) {
+        self.epoch.fetch_add(1, Ordering::SeqCst);
+        if let Ok(mut guard) = self.watch.lock() {
+            *guard = None;
+        }
+    }
+    fn take(&self, key: &str) -> Result<Target, String> {
+        let mut entry = self.entries.lock().map_err(|_| "窗口列表不可用")?;
+        let list = std::mem::take(&mut entry.1);
+        list.into_iter()
+            .enumerate()
+            .find(|(i, _)| key == format!("{}-{i}", entry.0))
+            .map(|(_, t)| t)
+            .ok_or_else(|| "请重新选择窗口".into())
+    }
+    fn next(&self, key: String, first: bool) -> Result<Target, String> {
+        let mut guard = self.watch.lock().map_err(|_| "观察不可用")?;
+        let now = Instant::now();
+        if first {
+            let target = self.take(&key)?;
+            *guard = Some(Watch {
+                key: key.clone(),
+                target,
+                started: now,
+                previous: None,
+                count: 0,
+            });
+        }
+        let w = guard
+            .as_mut()
+            .filter(|w| w.key == key)
+            .ok_or("观察已结束")?;
+        if w.started.elapsed() >= Duration::from_secs(60) || w.count >= 30 {
+            *guard = None;
+            return Err("观察已到期".into());
+        }
+        if w.previous
+            .is_some_and(|t| t.elapsed() < Duration::from_secs(1))
+        {
+            return Err("采样过于频繁".into());
+        }
+        w.previous = Some(now);
+        w.count += 1;
+        Ok(w.target.clone())
     }
 }
 
@@ -68,17 +125,29 @@ pub async fn snapshot(
         return Err("仅工作台可采样".into());
     }
     let epoch = state.epoch.load(Ordering::SeqCst);
-    let request = {
-        let mut entry = state.entries.lock().map_err(|_| "窗口列表不可用")?;
-        let list = std::mem::take(&mut entry.1);
-        let t = list
-            .iter()
-            .enumerate()
-            .find(|(i, _)| key == format!("{}-{i}", entry.0))
-            .map(|(_, t)| t)
-            .ok_or("请重新选择窗口")?;
-        format!("{}\n{}\n{}", t.hwnd, t.pid, t.title)
-    };
+    sample(&state, state.take(&key)?, epoch).await
+}
+
+#[tauri::command]
+pub async fn watch_frame(
+    window: tauri::WebviewWindow,
+    key: String,
+    first: bool,
+    state: State<'_, Catalog>,
+) -> Result<Response, String> {
+    if window.label() != "main" {
+        return Err("仅工作台可观察".into());
+    }
+    let epoch = state.epoch.load(Ordering::SeqCst);
+    let result = sample(&state, state.next(key, first)?, epoch).await;
+    if result.is_err() && state.epoch.load(Ordering::SeqCst) == epoch {
+        state.end_watch()
+    }
+    result
+}
+
+async fn sample(state: &Catalog, t: Target, epoch: u64) -> Result<Response, String> {
+    let request = format!("{}\n{}\n{}", t.hwnd, t.pid, t.title);
     let generation = state.epoch.clone();
     let data = tauri::async_runtime::spawn_blocking(move || {
         collect(request, || generation.load(Ordering::SeqCst) != epoch)
@@ -87,7 +156,6 @@ pub async fn snapshot(
     .map_err(|_| "采样任务异常")??;
     Ok(Response::new(data))
 }
-
 fn collect(request: String, canceled: impl Fn() -> bool) -> Result<Vec<u8>, String> {
     let err = "无法读取该窗口，请确认窗口可见且未变化，或改用离线图片";
     if canceled() {

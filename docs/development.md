@@ -121,3 +121,11 @@ cargo test --locked --manifest-path planner/Cargo.toml live_compatible -- --igno
 ```
 
 本次实测连接超时，未收到 HTTP 响应。需检查客户端到目标网络的连通性、服务监听地址及端口。尚不能确认服务的认证、模型和结构化输出支持。
+
+## v0.5.0 开发记录 · 语音与观察
+
+以 9070f06 为基线。先复用静态采样子进程，引入有期限的观察会话和串行调度，再将 Windows 语音入口隔离到可取消的进程。自由听写在合成便签指令中出现同音错误，因此仅对离线示例收窄语法。保留模型服务的自由听写，暂不增加第二个决策模型。见[基准与复现步骤](live.md)。
+
+开发验证还需 Node.js、Windows PowerShell、System.Speech 中文识别与中文语音合成。改动内嵌脚本后重新构建桌面包。运行 `.\scripts\check.ps1` 通过格式、Clippy、Release、核心 13 项、规划器 10 项、前端 9 项和隐藏桌面 56 个断言。仅使用自建测试窗口和合成音频。
+
+默认跳过真实服务测试。另运行 `cargo test --locked --manifest-path planner/Cargo.toml live_compatible -- --ignored --nocapture`，连接 192.168.2.179:1234 时 TCP 超时（3 秒）。本轮未验证 qwen/qwen4-35b-a3b 的真实推理能力。后续见[验收清单](verification.md)。

@@ -3,6 +3,7 @@ use tauri::Manager;
 mod frame;
 mod lab;
 mod observe;
+mod voice;
 use winq_planner::{Candidate, Planner, Request};
 
 #[tauri::command]
@@ -52,6 +53,7 @@ fn main() {
         .manage(Planner::default())
         .manage(lab::Lab::default())
         .manage(observe::Catalog::default())
+        .manage(voice::Voice::default())
         .setup(move |app| {
             app.manage(if smoke {
                 Some(frame::fixture().ok_or("无法创建测试窗口")?)
@@ -61,7 +63,7 @@ fn main() {
             if smoke {
                 let handle = app.handle().clone();
                 std::thread::spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_secs(20));
+                    std::thread::sleep(std::time::Duration::from_secs(27));
                     handle.exit(2);
                 });
             } else {
@@ -85,6 +87,9 @@ fn main() {
             smoke_result,
             observe::sources,
             observe::snapshot,
+            observe::watch_frame,
+            voice::dictate,
+            voice::cancel_voice,
             observe::forget,
             lab::open_lab,
             lab::lab_review,
