@@ -4,10 +4,12 @@
   function check(value) {stage++;if(!value) throw Error("lab check "+stage)}
   try {
     await labReady;
+    if(await callLab("task_voice",{id:Date.now()+10})!=="暂停任务")throw Error("task voice fixture");
     check(current?.total===4 && current.step.kind==="click");
     by("allow").click();
     await pause(40);
     check(!busy && by("history").children.length===0 && by("dot").hidden);
+    if(await callLab("access",{allow:[true,true,true,true,true,true],clear:true}).then(()=>true,()=>false))throw Error("unexpected permission change");
     check(await callLab("sources").then(()=>false,()=>true));
     check(await callLab("open_lab",{input:"输入 hi"}).then(()=>false,()=>true));
     const actions=await callLab("preview",{input:"点击 200 100；输入 <b>羽令</b>；按键 Ctrl+C；按键 Tab；按键 Ctrl+V；按键 Enter；向下滚动；向上滚动"});

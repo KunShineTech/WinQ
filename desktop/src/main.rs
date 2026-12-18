@@ -1,6 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 use tauri::Manager;
 mod frame;
+mod ocr;
+mod pilot;
+mod policy;
+use policy::{require, Feature};
 mod inspect;
 mod lab;
 mod observe;
@@ -27,6 +31,12 @@ async fn propose(
     if *window.app_handle().state::<bool>() && request.provider != "demo" {
         return Err("自动测试仅启用离线示例".into());
     }
+    if request.provider != "demo" {
+        require(&window, Feature::Model)?;
+        if request.image.is_some() {
+            require(&window, Feature::Image)?;
+        }
+    }
     planner.propose(request).await
 }
 
@@ -39,6 +49,8 @@ async fn locate_control(
     if window.label() != "main" || *window.app_handle().state::<bool>() {
         return Err("仅正常运行的工作台可请求模型定位".into());
     }
+    require(&window, Feature::Model)?;
+    require(&window, Feature::Names)?;
     planner.locate(request).await
 }
 
@@ -74,6 +86,12 @@ fn smoke_result(app: tauri::AppHandle, ok: bool, stage: u8, diagnostic: String) 
 
 fn main() {
     let mode = std::env::args().nth(1);
+    if mode.as_deref() == Some("--pilot-target") {
+        std::process::exit(if pilot::target().is_some() { 0 } else { 1 })
+    }
+    if mode.as_deref() == Some("--pilot-worker") {
+        std::process::exit(if pilot::worker().is_some() { 0 } else { 1 })
+    }
     if matches!(
         mode.as_deref(),
         Some("--frame-helper" | "--controls-helper")
@@ -89,6 +107,7 @@ fn main() {
     let smoke = std::env::args().any(|a| a == "--smoke");
     tauri::Builder::default()
         .manage(smoke)
+        .manage(std::sync::Mutex::new(policy::Policy::default()))
         .manage(Planner::default())
         .manage(lab::Lab::default())
         .manage(observe::Catalog::default())
@@ -120,6 +139,9 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            policy::access,
+            pilot::pilot,
+            ocr::read_text,
             preview,
             inspect_plan,
             openai_config,
@@ -130,15 +152,21 @@ fn main() {
             observe::snapshot,
             observe::controls,
             observe::refresh_controls,
+            observe::pin_window,
+            observe::unpin_window,
+            observe::revisit_window,
             locate_control,
             observe::watch_frame,
             voice::dictate,
+            voice::task_voice,
             voice::cancel_voice,
             observe::forget,
             lab::open_lab,
             lab::lab_review,
             lab::lab_approve,
             lab::lab_confirm,
+            lab::lab_pause,
+            lab::lab_revise,
             lab::lab_stop
         ])
         .run(tauri::generate_context!())

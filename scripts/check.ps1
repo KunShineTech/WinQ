@@ -23,9 +23,9 @@ try {
     Invoke-WinQCheck @('clippy','--locked','--release','--manifest-path','desktop/Cargo.toml','--target-dir','target','--','-D','warnings')
     Invoke-WinQCheck @('build','--locked','--release','--manifest-path','desktop/Cargo.toml','--target-dir','target')
     Copy-Item -LiteralPath "$PWD\openai.json" -Destination "$PWD\target\release\openai.json" -Force
-    $process = Start-Process -FilePath "$PWD\target\release\winq-desktop.exe" -ArgumentList '--smoke' -WindowStyle Hidden -PassThru
+    $process = Start-Process -FilePath "$PWD\target\release\winq-desktop.exe" -ArgumentList '--smoke' -RedirectStandardError "$PWD\target\smoke-errors.log" -WindowStyle Hidden -PassThru
     if (-not $process.WaitForExit(30000)) { throw 'WinQ smoke test timed out' }
-    if ($process.ExitCode -ne 0) { throw "WinQ smoke test failed ($($process.ExitCode))" }
+    if ($process.ExitCode -ne 0) { throw "WinQ smoke test failed ($($process.ExitCode)) $(Get-Content target/smoke-errors.log -Raw)" }
     Write-Output "WinQ desktop smoke test passed"
 } finally {
     Pop-Location

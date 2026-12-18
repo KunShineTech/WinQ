@@ -87,10 +87,10 @@ function selectControl(){
 }
 
 async function inspectWindow(previous=null){
-  const key=previous?inventory?.key:el("windows").value;
+  const key=previous?.pin || (previous?inventory?.key:el("windows").value);
   if(!key)return;
   return acquire("正在采样并读取控件，按 Esc 取消…",async current=>{
-    const data=await invokeObservation(previous?"refresh_controls":"controls",{key});
+    const data=await invokeObservation(previous?.pin?"revisit_window":previous?"refresh_controls":"controls",{key});
     if(!current())return;
     const {info,frame}=decodeControls(data);
     paintWindow(frame);
@@ -101,7 +101,10 @@ async function inspectWindow(previous=null){
     el("controlPanel").hidden=false;
     el("notice").textContent="本地控件快照 · 内容可能变化。定位不会点击原窗口。";
     refreshControls();
-    if(previous)restoreControl(previous);
+    if(previous){
+      restoreControl(previous);
+      if(previous.meta)el("notice").textContent=geometryChange(previous.meta,observed,previous.count,inventory.rows.length);
+    }
   });
 }
 el("inspect").onclick=()=>inspectWindow();
@@ -132,7 +135,7 @@ function restoreControl(previous){
 el("refreshControl").onclick=()=>{
   const row=selectedControl();
   if(!row?.name.trim() || acquiring || running)return;
-  return inspectWindow({row,unique:!inventory.limited && matchingRows(inventory.rows,row).length===1});
+  return inspectWindow({row,meta:observed,count:inventory.rows.length,unique:!inventory.limited && matchingRows(inventory.rows,row).length===1});
 };
 
 let lookup=null;
@@ -205,3 +208,44 @@ el("askControl").onclick=openLookup;
 el("sendLookup").onclick=e=>{if(e.isTrusted)sendLookup()};
 el("quitLookup").onclick=closeLookup;
 el("locator").oncancel=e=>{e.preventDefault();closeLookup()};
+
+const pins=new Map();
+function geometryChange(old,next,n,m){
+  const [x,y]=next.origin.map((v,i)=>v-old.origin[i]);
+  return "窗口位移 ("+x+", "+y+") px · "+old.width+"×"+old.height+" → "+next.width+"×"+next.height+
+    " · DPI "+old.dpi+" → "+next.dpi+" · 控件 "+n+" → "+m;
+}
+function removePin(key){
+  const pin=pins.get(key);
+  if(!pin)return;
+  clearTimeout(pin.timer);
+  pin.element.remove();
+  pins.delete(key);
+  el("pinStrip").hidden=!pins.size;
+  invokeObservation("unpin_window",{key}).catch(()=>{});
+}
+async function pinWindow(){
+  const row=selectedControl();
+  if(!row || running || acquiring || !inventory)return;
+  const key=inventory.key,frame=revision;
+  if(pins.has(key)){el("locateStatus").textContent="该窗口已固定。";return}
+  const previous={pin:key,row,meta:observed,count:inventory.rows.length,
+    unique:!!row.name.trim() && !inventory.limited && matchingRows(inventory.rows,row).length===1};
+  try{
+    await invokeObservation("pin_window",{key});
+    if(frame!==revision){await invokeObservation("unpin_window",{key});return}
+    const element=document.createElement("span"),open=document.createElement("button"),remove=document.createElement("button");
+    open.textContent=inventory.rows.find(r=>r.depth===0)?.name || "窗口 "+key;
+    open.title=open.textContent+" · "+row.name;
+    open.onclick=()=>{if(pins.has(key) && !running && !acquiring && el("picker").hidden)return inspectWindow(previous)};
+    remove.textContent="×";
+    remove.setAttribute("aria-label","取消固定 "+open.textContent);
+    remove.onclick=()=>removePin(key);
+    element.append(open,remove);
+    el("pins").append(element);
+    pins.set(key,{element,timer:setTimeout(()=>removePin(key),120000)});
+    el("pinStrip").hidden=false;
+    el("locateStatus").textContent="已固定窗口及所选控件，两分钟后自动移除。";
+  }catch(e){if(frame===revision)el("locateStatus").textContent=String(e)}
+}
+el("pinWindow").onclick=pinWindow;

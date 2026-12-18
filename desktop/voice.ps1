@@ -9,7 +9,12 @@ try {
     Add-Type -AssemblyName System.Speech
     $culture = [System.Globalization.CultureInfo]::GetCultureInfo('zh-CN')
     $engine = [System.Speech.Recognition.SpeechRecognitionEngine]::new($culture)
-    if ($env:WINQ_SPEECH_GRAMMAR -eq 'notes') {
+    if ($env:WINQ_SPEECH_GRAMMAR -eq 'task') {
+        $builder=[System.Speech.Recognition.GrammarBuilder]::new()
+        $builder.Culture=$culture
+        $builder.Append([System.Speech.Recognition.Choices]::new([string[]]@('暂停任务','恢复任务')))
+        $engine.LoadGrammar([System.Speech.Recognition.Grammar]::new($builder))
+    } elseif ($env:WINQ_SPEECH_GRAMMAR -eq 'notes') {
         $browse = [System.Speech.Recognition.GrammarBuilder]::new()
         $browse.Culture=$culture
         $browse.Append('浏览便签')
@@ -31,6 +36,7 @@ try {
         $synth.SelectVoiceByHints([System.Speech.Synthesis.VoiceGender]::NotSet,[System.Speech.Synthesis.VoiceAge]::NotSet,0,$culture)
         $synth.SetOutputToWaveStream($wave)
         switch ($env:WINQ_SYNTH_CASE) {
+            'task' { $synth.Speak('暂停任务') }
             'note' { $synth.Speak('记下今天的工作计划') }
             'browse' { $synth.Speak('浏览便签') }
             'silence' {
@@ -48,7 +54,7 @@ try {
     } else { exit 4 }
     $result = $engine.Recognize([TimeSpan]::FromSeconds(6))
     if ($null -eq $result -or !$result.Text.Trim()) { exit 3 }
-    if ($env:WINQ_SPEECH_GRAMMAR -eq 'notes' -and $result.Confidence -lt 0.90) { exit 6 }
+    if ($env:WINQ_SPEECH_GRAMMAR -ne 'free' -and $result.Confidence -lt 0.90) { exit 6 }
     [Console]::WriteLine($result.Text)
 } catch {
     [Console]::Error.WriteLine($_.Exception.Message)

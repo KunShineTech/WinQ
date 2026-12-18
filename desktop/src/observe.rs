@@ -21,6 +21,7 @@ struct Watch {
 #[derive(Default)]
 pub struct Catalog {
     watch: Mutex<Option<Watch>>,
+    pins: Mutex<Vec<(String, Target, Instant)>>,
     inspection: Mutex<Option<(String, Target, Instant)>>,
     entries: Mutex<(u64, Vec<Target>)>,
     epoch: std::sync::Arc<AtomicU64>,
@@ -35,6 +36,7 @@ pub fn sources(
     if window.label() != "main" {
         return Err("仅工作台可读取窗口".into());
     }
+    crate::policy::require(&window, crate::policy::Feature::Window)?;
     state.end_watch();
     let targets = if let Some(t) = fixture.inner() {
         vec![t.clone()]
@@ -128,6 +130,7 @@ pub async fn snapshot(
     if window.label() != "main" {
         return Err("仅工作台可采样".into());
     }
+    crate::policy::require(&window, crate::policy::Feature::Window)?;
     let epoch = state.epoch.load(Ordering::SeqCst);
     sample(&state, state.take(&key)?, epoch, false).await
 }
@@ -141,6 +144,7 @@ pub async fn controls(
     if window.label() != "main" {
         return Err("仅工作台可识别控件".into());
     }
+    crate::policy::require(&window, crate::policy::Feature::Window)?;
     let epoch = state.epoch.load(Ordering::SeqCst);
     let target = state.take(&key)?;
     inspect_once(&state, key, target, epoch).await
@@ -170,6 +174,7 @@ pub async fn refresh_controls(
     if window.label() != "main" {
         return Err("仅工作台可重新识别".into());
     }
+    crate::policy::require(&window, crate::policy::Feature::Window)?;
     let epoch = state.epoch.load(Ordering::SeqCst);
     let (_, target, _) = state
         .inspection
@@ -191,6 +196,7 @@ pub async fn watch_frame(
     if window.label() != "main" {
         return Err("仅工作台可观察".into());
     }
+    crate::policy::require(&window, crate::policy::Feature::Window)?;
     let epoch = state.epoch.load(Ordering::SeqCst);
     let result = sample(&state, state.next(key, first)?, epoch, false).await;
     if result.is_err() && state.epoch.load(Ordering::SeqCst) == epoch {
@@ -275,4 +281,63 @@ fn collect(request: String, inspect: bool, canceled: impl Fn() -> bool) -> Resul
         return Err(err.into());
     }
     Ok(data)
+}
+
+#[tauri::command]
+pub fn pin_window(
+    window: tauri::WebviewWindow,
+    state: State<'_, Catalog>,
+    key: String,
+) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("仅工作台可固定窗口".into());
+    }
+    crate::policy::require(&window, crate::policy::Feature::Window)?;
+    let inspected = state.inspection.lock().map_err(|_| "控件快照不可用")?;
+    let (_, target, _) = inspected
+        .as_ref()
+        .filter(|(k, _, t)| *k == key && t.elapsed() < Duration::from_secs(120))
+        .ok_or("请重新识别窗口")?;
+    let mut pins = state.pins.lock().map_err(|_| "无法固定窗口")?;
+    pins.retain(|(_, _, t)| t.elapsed() < Duration::from_secs(120));
+    if pins.iter().any(|(_, p, _)| p == target) {
+        return Err("这个窗口已固定".into());
+    }
+    if pins.len() >= 3 {
+        return Err("最多固定三个窗口，请先移除一项".into());
+    }
+    pins.push((key, target.clone(), Instant::now()));
+    Ok(())
+}
+
+#[tauri::command]
+pub fn unpin_window(window: tauri::WebviewWindow, state: State<'_, Catalog>, key: String) {
+    if window.label() == "main" {
+        if let Ok(mut pins) = state.pins.lock() {
+            pins.retain(|(k, _, _)| k != &key)
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn revisit_window(
+    window: tauri::WebviewWindow,
+    state: State<'_, Catalog>,
+    key: String,
+) -> Result<Response, String> {
+    if window.label() != "main" {
+        return Err("仅工作台可重访窗口".into());
+    }
+    crate::policy::require(&window, crate::policy::Feature::Window)?;
+    state.end_watch();
+    let epoch = state.epoch.load(Ordering::SeqCst);
+    let target = state
+        .pins
+        .lock()
+        .map_err(|_| "无法读取窗口")?
+        .iter()
+        .find(|(k, _, t)| *k == key && t.elapsed() < Duration::from_secs(120))
+        .map(|(_, p, _)| p.clone())
+        .ok_or("固定记录过期，请重新选择窗口")?;
+    inspect_once(&state, key, target, epoch).await
 }

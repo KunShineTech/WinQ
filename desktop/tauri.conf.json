@@ -1,6 +1,6 @@
 {
   "productName":"WinQ",
-  "version":"0.10.0",
+  "version":"0.19.0",
   "identifier":"tech.kunshine.winq",
   "build":{"frontendDist":"../ui"},
   "app":{

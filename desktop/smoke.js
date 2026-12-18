@@ -3,8 +3,10 @@
   const get = id => document.getElementById(id);
   const wait = ms => new Promise(r => setTimeout(r,ms));
   const check = ok => { if (!ok) throw new Error("smoke check failed") };
+  // Wait for the actual Rust validation, independent of hidden WebView timer throttling.
   const settle = async () => {
-    for (let i=0;i<80 && get("status").textContent === "校验中";i++) await wait(50);
+    let pending;
+    do {pending=validation;await pending} while(validation!==pending);
   };
   const edit = async text => {
     get("input").value = text;
@@ -126,13 +128,17 @@
     stage++; check(!get("adopt").disabled);
     get("dictate").click();
     stage++; check(voiceId===null);
+    // A hidden fixture has no stable OS focus. Test recognition and focus cancellation separately.
+    window.removeEventListener("blur",stopVoice);
+    try{
     const hearing=speakGoal();
     stage++; check(voiceId!==null && get("adopt").disabled && get("generate").disabled);
     await hearing;
+    }finally{window.addEventListener("blur",stopVoice)}
     stage++; check(get("goal").value.includes("工作计划") && !get("generate").disabled && !get("draft").children.length);
     const oldGoal=get("goal").value;
     const again=speakGoal();
-    await stopVoice();
+    window.dispatchEvent(new Event("blur"));
     await again;
     stage++; check(voiceId===null && oldGoal===get("goal").value);
     closePlanner();
@@ -202,9 +208,55 @@
     closeLookup();
     stage++; check(!get("locator").open && !get("candidateList").textContent && !get("intent").value && get("input").value===unchanged);
     await cancelObservation();
+    await chooseWindow();
+    get("windows").selectedIndex=1;
+    await inspectWindow();
+    get("controlQuery").value="确认";
+    refreshControls();
+    const pinned=inventory.key;
+    await pinWindow();
+    stage++;check(pins.has(pinned) && !get("pinStrip").hidden);
+    await cancelObservation();
+    await get("pins").firstChild.firstChild.onclick();
+    stage++;check(selectedControl()?.name==="WinQ 确认" && get("notice").textContent.includes("DPI"));
+    removePin(pinned);
+    stage++;check(get("pinStrip").hidden && !pins.size);
+    await cancelObservation();
+    const letters=document.createElement("canvas");
+    letters.width=640;letters.height=160;
+    const pen=letters.getContext("2d");
+    pen.fillStyle="white";pen.fillRect(0,0,640,160);
+    pen.fillStyle="black";pen.font="bold 76px Arial";pen.fillText("WINQ 7359",42,108);
+    await importStill(await new Promise(resolve=>letters.toBlob(resolve,"image/png")));
+    await readText();
+    stage++;check(textRows.some(r=>r.text.replace(/\s/g,"").includes("7359")) && !get("textBox").hidden);
+    await cancelObservation();
+    stage++;check(!textRows.length && get("ocrPanel").hidden);
+    await emergency();
+    stage++;check(flags.every(v=>!v));
+    stage++;check(await invokeObservation("sources").then(()=>false,e=>String(e).includes("已关闭")));
+    stage++;check(await invokeObservation("dictate",{id:1,notes:true}).then(()=>false,e=>String(e).includes("已关闭")));
+    stage++;check(await invokeObservation("open_lab",{input:"输入 hi"}).then(()=>false,e=>String(e).includes("已关闭")));
+    if(await invokeObservation("pilot").then(()=>true,()=>false))throw Error("pilot permission");
+    await accessSettings();
+    stage++;check(get("events").textContent.includes("阻止") && !get("events").textContent.includes("输入 hi"));
+    await accessSettings(Array(6).fill(true),true);
+    stage++;check(flags.every(Boolean));
+    stage++;check(await invokeObservation("pilot").then(()=>true,()=>false));
+    get("openFlows").click();get("sampleFlow").click();
+    for(let i=0;i<9;i++)get("saveFlow").click();
+    stage++;check(get("flows").open && get("historyList").options.length===9);
+    get("flowValue").value="WinQ 7359";
+    await get("previewFlow").onclick();
+    stage++;check(!get("loadFlow").disabled && get("flowResult").textContent.includes("7359"));
+    get("loadFlow").click();await settle();
+    stage++;check(!running && get("input").value.includes("7359"));
+    get("openFlows").click();get("eraseFlows").click();
+    stage++;check(get("historyList").options.length===1);
+    get("closeFlows").click();
     await invokeObservation("open_lab",{input:"点击 500 320；输入 WinQ；等待 500；按键 Enter"});
     ok=true;
   } finally {
-    if (!ok) await window.__TAURI__.core.invoke("smoke_result",{ok,stage,diagnostic:[stage===70?JSON.stringify(inventory):"",typeof initObservation,typeof fill,get("status").textContent,get("error").textContent,get("notice").textContent,get("voiceInfo").textContent].join(" / ")});
+    if (!ok) await window.__TAURI__.core.invoke("smoke_result",{ok,stage,diagnostic:[stage===70?JSON.stringify(inventory):get("ocrInfo").textContent,typeof initObservation,typeof fill,get("status").textContent,get("error").textContent,get("notice").textContent,get("voiceInfo").textContent].join(" / ")});
   }
 })();

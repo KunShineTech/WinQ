@@ -4,16 +4,16 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WinQ · 羽令</title><link rel="stylesheet" href="style.css">
 <script src="observe.js" defer></script><script src="app.js" defer></script><script src="controls.js" defer></script><script src="region.js" defer></script><script src="planner.js" defer></script>
-</head>
+<script src="ocr.js" defer></script><script src="access.js" defer></script><script src="workflows.js" defer></script></head>
 <body>
 <header><strong><svg width="36" height="36" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#163c39"/><path fill="#8ef1cf" d="M7 17L56 12 38 52 30 35 45 22 24 30Z"/></svg>WinQ <span>羽令</span></strong>
-<div class="tag">●　语义定位 · v0.10</div></header>
+<div class="actions"><button id="permissions">会话权限</button><button id="lockAll">全部停用 F8</button></div><div class="tag">●　本地性能基线 · v0.19</div></header>
 <main>
 <section>
 <div class="row"><h1>指令工作台</h1><button id="openPlanner">目标规划</button></div><p>每行一个动作，也可以用分号分隔。</p>
 <label for="input">我的指令</label>
 <textarea id="input" spellcheck="false" maxlength="2000" placeholder="点击 500 320；输入 羽令"></textarea>
-<div class="examples"><button data-i="0">便签示例</button><button data-i="1">浏览示例</button><button data-i="2">定位示例</button><button id="clear">清空</button></div>
+<div class="examples"><button data-i="0">便签示例</button><button data-i="1">浏览示例</button><button data-i="2">定位示例</button><button id="openFlows">工作流</button><button id="clear">清空</button></div>
 <details><summary>查看指令格式</summary>
 <p>点击 500 320　·　移动 200 100<br>输入 文本　·　等待 300（100–5000 毫秒）<br>向上滚动　·　向下滚动<br>按键 Enter / Tab / Esc / Ctrl+C / Ctrl+V</p></details>
 <div id="error" role="alert"></div>
@@ -28,20 +28,23 @@
 <div class="tools">
 <button id="import">导入图片</button><input id="file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
 <button id="choose">选择窗口</button>
-<button id="release" disabled>移除画面</button>
+<button id="ocr" disabled>本地 OCR</button><button id="release" disabled>移除画面</button>
 </div>
+<div id="pinStrip" hidden><small>固定 2 分钟 · 点击重新读取</small><div id="pins"></div></div>
 <div id="picker" hidden><select id="windows" aria-label="可见窗口"></select><button id="capture" disabled>采样一帧</button><button id="inspect" disabled>识别控件</button><button id="watch" disabled>连续观察</button></div>
 <div id="notice" role="status">只在本机预览。选择窗口后需手动采样。</div>
 <div id="board" aria-label="点击画布以添加坐标">
 <div id="grid"></div><canvas id="frame" hidden></canvas>
-<div id="highlight" hidden></div><div id="bubble" hidden></div>
+<div id="textBox" hidden></div><div id="highlight" hidden></div><div id="bubble" hidden></div>
 <svg id="pointer" width="26" height="30" viewBox="0 0 26 30"><path fill="#173e38" stroke="white" stroke-width="2" d="M2 2L23 17H13L8 26Z"/></svg>
 </div>
 <p class="hint" id="mapping">点击画布添加坐标，范围 0–1000。仅预演。</p>
+<div id="ocrPanel" hidden><div class="row"><b>本地识别 <small id="ocrCount"></small></b><button id="closeOcr">清除文字</button></div>
+<select id="ocrRows" size="3" aria-label="本地识别文字行"></select><p id="ocrInfo" role="status"></p></div>
 <div id="controlPanel" hidden>
 <div class="row"><input id="controlQuery" type="search" autocomplete="off" placeholder="搜索控件名称或类型" aria-label="搜索控件"><select id="controlType" aria-label="控件类型"></select><small id="controlCount"></small></div>
 <select id="controlRows" size="4" aria-label="窗口控件层级"></select>
-<div class="row"><button id="askControl">模型定位…</button><button id="refreshControl">重新识别所选控件</button></div>
+<div class="row"><button id="pinWindow">固定此窗口</button><button id="askControl">模型定位…</button><button id="refreshControl">重新识别所选控件</button></div>
 <p id="locateStatus" role="status"></p>
 <div class="row"><span id="controlInfo" role="status"></span><button id="usePoint">追加移动指令</button></div>
 </div>
@@ -56,6 +59,9 @@
 <div class="row voiceRow"><label for="goal">你想完成什么？</label><button id="dictate" aria-pressed="false">语音输入</button></div>
 <p id="voiceInfo" role="status">点击后开启麦克风，本地听写一句中文。语音会中断当前规划，不会自动提交。</p>
 <input id="goal" maxlength="500" placeholder="例如：记下 明天上午十点开会" autocomplete="off">
+<div id="clarify" hidden><label for="followup">补充或纠正上轮目标</label>
+<input id="followup" maxlength="200" placeholder="例如：正文改为周五下午三点">
+<div class="examples"><button id="mergeGoal">合并并核对</button><button id="undoGoal">撤销上次补充</button></div></div>
 <div id="offlineOptions">
 <div class="examples"><button data-goal="记下 明天上午十点开会">简单便签</button><button data-goal="写便签：本周计划｜完成 WinQ 验收">标题与正文</button><button data-goal="浏览便签">浏览列表</button></div>
 <p>离线示例仅支持以上三类固定句式，不调用模型。</p></div>
@@ -87,4 +93,24 @@
 <p id="lookupInfo" role="status"></p>
 <div class="actions"><button id="quitLookup">取消</button><button id="sendLookup" disabled>发送并定位</button></div>
 </dialog>
-</body></html>
+<dialog id="accessPanel" aria-label="会话权限">
+<h2>会话权限</h2>
+<p>仅影响本次启动，重启后恢复默认启用。关闭窗口读取会清除当前窗口画面和固定项。已发送的数据无法撤回。</p>
+<div id="features"></div>
+<details><summary>原生控件写入试点</summary>
+<p>仅向 WinQ 新建的临时测试进程写入「WinQ 原生验证 7359」，双重回读后关闭。使用已生效的隔离执行权限。</p>
+<button id="pilot">批准本次测试写入</button><p id="pilotStatus" role="status"></p>
+</details>
+<div class="row"><b>最近 40 条权限记录</b><button id="clearEvents">清空记录</button></div>
+<pre id="events"></pre>
+<div class="actions"><button id="cancelAccess">取消</button><button id="saveAccess">应用权限</button></div></dialog>
+<dialog id="flows" aria-label="工作流">
+<div class="row"><b>工作流 · 指令草稿</b><button id="closeFlows">关闭</button></div>
+<p>仅手动保留最近 8 份草稿，退出即清空。指令可能含敏感文本。参数值、截图和授权不随模板保存。</p>
+<div class="actions"><select id="historyList" aria-label="历史检查点"></select><button id="eraseFlows">清空历史</button></div>
+<textarea id="flowSource" aria-label="指令模板" maxlength="2000"></textarea>
+<div class="actions"><button id="sampleFlow">便签模板</button><button id="saveFlow">保存检查点</button></div>
+<label>替换「输入 {{文本}}」中的参数 <input id="flowValue" maxlength="500" placeholder="单行文本"></label>
+<pre id="flowResult" aria-live="polite"></pre>
+<div class="actions"><button id="previewFlow">检查并预览</button><button id="loadFlow" disabled>载入指令</button></div>
+</dialog></body></html>

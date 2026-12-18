@@ -53,7 +53,12 @@ el("recheck").onclick=()=>{
   observationControls(running);
 };
 
-async function refresh() {
+let validation=Promise.resolve();
+function refresh(){
+  validation=validateInput();
+  return validation;
+}
+async function validateInput() {
   if(!el("input").value.trim())reviewedFrame=revision;
   el("preflight").hidden=true;
   blockedPlan=false;
@@ -150,7 +155,7 @@ el("board").onclick = e => {
   point(x,y);
 };
 document.addEventListener("keydown", e => {
-  if (e.isComposing || el("locator").open || el("planner").open) return;
+  if (el("flows").open || el("accessPanel").open || e.isComposing || el("locator").open || el("planner").open) return;
   if (e.key === "Escape") { if (running) stop(); else cancelObservation(); }
   if (e.ctrlKey && e.key === "Enter") { e.preventDefault(); play() }
 });

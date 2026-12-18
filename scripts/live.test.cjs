@@ -24,7 +24,7 @@ function page() {
   const context=vm.createContext({el,TextDecoder,TextEncoder,window:{__TAURI__:{core:{invoke}},addEventListener:(key,fn)=>events[key]=fn},
     running:false,plan:[],performance:{now:()=>0},clearTimeout(){},setTimeout(){},document:{}});
   const run=code=>vm.runInContext(code,context);
-  run(source("observe.js"));run(source("controls.js"));run(source("region.js"));run(source("planner.js"));
+  run(source("observe.js"));run(source("controls.js"));run(source("ocr.js"));run(source("region.js"));run(source("planner.js"));run(source("workflows.js"));
   el("goal").value="原目标";
   el("provider").value="openai";
   return {el,run,messages,events};
@@ -224,4 +224,51 @@ test("re-identification uses the new rectangle and rejects partial or changed sn
     assert.equal(p.el("controlRows").selectedIndex,-1);
     assert.equal(p.el("usePoint").disabled,true);
   }
+});
+
+test("window geometry reports signed movement and DPI independently",()=>{
+ const p=page();
+ const info=p.run("geometryChange({origin:[0,100],width:400,height:200,dpi:96},{origin:[-1600,30],width:600,height:300,dpi:144},4,6)");
+ assert.match(info,/-1600, -70/);
+ assert.match(info,/96 → 144/);
+ assert.match(info,/4 → 6/);
+});
+
+test("OCR cross-check needs matching name, geometry and uniqueness",()=>{
+  const p=page();
+  p.run('const line={text:"保 存",rect:[8,4,10,6]},btn={name:"保存",depth:1,enabled:true,rect:[2,1,40,30]}');
+  assert.equal(p.run('controlForLine(line,[btn])===btn'),true);
+  assert.equal(p.run('controlForLine(line,[btn,btn])'),null);
+  assert.equal(p.run('controlForLine(line,[{...btn,rect:[100,80,40,30]}])'),null);
+  assert.equal(p.run('controlForLine(line,[{...btn,name:"关闭"}])'),null);
+});
+
+test("goal followups are editable, undoable and clear image consent",()=>{
+ const p=page();p.el("attach").checked=true;
+ p.el("followup").value="正文改为周五";
+ p.el("mergeGoal").onclick();
+ assert.match(p.el("goal").value,/正文改为周五/);
+ assert.equal(p.el("attach").checked,false);
+ assert.equal(p.messages.length,0);
+ p.el("undoGoal").onclick();
+ assert.equal(p.el("goal").value,"原目标");
+});
+test("workflow parameters cannot introduce a second command",()=>{
+  const {run,el}=page();
+  for(const v of ["","a；按键 Enter","a;b","a\n等待 50","{x}"]){
+    el("flowValue").value=v;
+    assert.throws(()=>run('expandFlow("输入 {{文本}}",el("flowValue").value)'));
+  }
+  assert.throws(()=>run('expandFlow("点击 {{文本}}","500 320")'));
+  assert.equal(run('expandFlow("输入 {{文本}}","$&")'),"输入 $&");
+});
+test("an edited workflow rejects late preview results",async()=>{
+  const {run,el,messages}=page();
+  el("flowSource").value="向下滚动";
+  const pending=run('el("previewFlow").onclick()');
+  el("flowValue").oninput();
+  messages[0].send([[{}],{Ok:{notes:[]}}]);
+  await pending;
+  assert.equal(el("loadFlow").disabled,true);
+  assert.equal(el("flowResult").textContent,"");
 });

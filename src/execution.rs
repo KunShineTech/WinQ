@@ -1,4 +1,4 @@
-//! One immutable plan, one approval per step, no automatic retries.
+//! Verified prefix and bounded remaining plan, one approval per step, no automatic retries.
 use crate::{notes::Snapshot, plan, Step};
 use serde::Serialize;
 use std::time::{Duration, Instant};
@@ -12,11 +12,14 @@ pub struct Review {
     pub total: usize,
     pub step: Step,
     pub remaining_ms: u64,
+    pub remaining: Vec<Step>,
+    pub changes_left: u8,
 }
 
 #[derive(Debug, PartialEq)]
 enum Phase {
     Review,
+    Paused,
     Pending(Instant),
     Stopped,
     Complete,
@@ -29,6 +32,8 @@ pub struct Session {
     expires: Instant,
     phase: Phase,
     state: Snapshot,
+    changes_left: u8,
+    blocked: bool,
 }
 
 impl Session {
@@ -40,6 +45,8 @@ impl Session {
             expires: now + TTL,
             phase: Phase::Review,
             state: Snapshot::default(),
+            changes_left: 2,
+            blocked: false,
         })
     }
     pub fn id(&self) -> u32 {
@@ -70,9 +77,85 @@ impl Session {
             index: self.index,
             total: self.steps.len(),
             step: self.steps[self.index].clone(),
+            remaining: self.steps[self.index..].to_vec(),
+            changes_left: self.changes_left,
             remaining_ms: (self.expires - now).as_millis() as u64,
         })
     }
+    pub fn set_paused(
+        &mut self,
+        id: u32,
+        index: usize,
+        focused: bool,
+        actual: Snapshot,
+        paused: bool,
+        now: Instant,
+    ) -> Result<Option<Review>, String> {
+        self.check(id, index, focused, now)?;
+        if paused
+            && matches!(self.phase, Phase::Pending(_))
+            && self.steps[index].kind == "scroll"
+            && self.state == actual
+            && self.changes_left > 0
+        {
+            self.blocked = true;
+            self.phase = Phase::Paused;
+            return Ok(None);
+        }
+        if self.blocked
+            || self.state != actual
+            || !matches!(
+                (&self.phase, paused),
+                (Phase::Review, true) | (Phase::Paused, false)
+            )
+        {
+            self.stop();
+            return Err("现场或任务状态已变化，已停止。".into());
+        }
+        if paused {
+            self.phase = Phase::Paused;
+            Ok(None)
+        } else {
+            self.phase = Phase::Review;
+            self.review(now).map(Some)
+        }
+    }
+    pub fn revise(
+        &mut self,
+        id: u32,
+        index: usize,
+        focused: bool,
+        actual: Snapshot,
+        input: &str,
+        now: Instant,
+    ) -> Result<Review, String> {
+        self.check(id, index, focused, now)?;
+        if self.phase != Phase::Paused || self.state != actual {
+            self.stop();
+            return Err("任务或现场已变化，已停止".into());
+        }
+        if self.changes_left == 0 {
+            return Err("本次任务调整次数已用完".into());
+        }
+        let tail = plan(input)?;
+        if tail.is_empty() || index + tail.len() > crate::MAX_STEPS {
+            return Err("已复核与新步骤合计须在 8 步内".into());
+        }
+        if self.blocked && tail[0] == self.steps[index] {
+            return Err("滚动已到边界，请更换第一步".into());
+        }
+        if self.steps[index..] == tail {
+            return Err("步骤没有变化，可直接恢复".into());
+        }
+        crate::notes::forecast_from(self.state.clone(), &tail)?;
+        self.steps.truncate(index);
+        self.steps.extend(tail);
+        self.blocked = false;
+        self.changes_left -= 1;
+        self.phase = Phase::Review;
+        self.review(now)
+    }
+
     pub fn approve(
         &mut self,
         id: u32,
@@ -144,6 +227,110 @@ mod tests {
     use super::*;
     fn ready(t: Instant) -> Session {
         Session::new(7, "点击 500 320；输入 羽令", t).unwrap()
+    }
+    #[test]
+    fn resume_keeps_progress_and_deadline() {
+        let t = Instant::now();
+        let mut s = Session::new(7, "等待 100；输入 你好", t).unwrap();
+        s.approve(7, 0, true, t).unwrap();
+        let now = t + Duration::from_secs(1);
+        s.verify_result(7, 0, true, Snapshot::default(), now)
+            .unwrap();
+        assert!(s
+            .set_paused(7, 1, true, Snapshot::default(), true, now)
+            .unwrap()
+            .is_none());
+        assert!(s.review(now).is_err());
+        let review = s
+            .set_paused(7, 1, true, Snapshot::default(), false, now)
+            .unwrap()
+            .unwrap();
+        assert_eq!((review.index, review.remaining_ms), (1, 119000));
+        assert_eq!(s.approve(7, 1, true, now).unwrap().detail, "你好");
+    }
+    #[test]
+    fn paused_cannot_approve_or_extend_deadline() {
+        let t = Instant::now();
+        for expire in [true, false] {
+            let mut s = ready(t);
+            s.set_paused(7, 0, true, Snapshot::default(), true, t)
+                .unwrap();
+            if expire {
+                assert!(s
+                    .set_paused(7, 0, true, Snapshot::default(), false, t + TTL)
+                    .is_err())
+            } else {
+                assert!(s.approve(7, 0, true, t).is_err())
+            }
+            assert!(s.review(t).is_err());
+        }
+    }
+    #[test]
+    fn bounded_revision_preserves_confirmed_steps() {
+        let t = Instant::now();
+        let mut s = Session::new(7, "等待 100；输入 旧", t).unwrap();
+        s.approve(7, 0, true, t).unwrap();
+        let now = t + Duration::from_secs(1);
+        s.verify_result(7, 0, true, Snapshot::default(), now)
+            .unwrap();
+        for n in 0..2 {
+            s.set_paused(7, 1, true, Snapshot::default(), true, now)
+                .unwrap();
+            assert!(s
+                .revise(7, 1, true, Snapshot::default(), "按键 Enter", now)
+                .is_err());
+            let r = s
+                .revise(
+                    7,
+                    1,
+                    true,
+                    Snapshot::default(),
+                    &format!("输入 新{n}；按键 Enter"),
+                    now,
+                )
+                .unwrap();
+            assert_eq!(
+                (r.index, r.total, r.changes_left, r.remaining_ms),
+                (1, 3, 1 - n, 119000)
+            );
+        }
+        s.set_paused(7, 1, true, Snapshot::default(), true, now)
+            .unwrap();
+        assert!(s
+            .revise(7, 1, true, Snapshot::default(), "输入 第三次", now)
+            .is_err());
+        assert_eq!(
+            s.set_paused(7, 1, true, Snapshot::default(), false, now)
+                .unwrap()
+                .unwrap()
+                .step
+                .detail,
+            "新1"
+        );
+    }
+    #[test]
+    fn revision_cannot_bypass_pause() {
+        let t = Instant::now();
+        let mut s = ready(t);
+        assert!(s
+            .revise(7, 0, true, Snapshot::default(), "输入 x", t)
+            .is_err());
+        assert!(s.review(t).is_err());
+    }
+    #[test]
+    fn blocked_scroll_requires_replacement() {
+        let t = Instant::now();
+        let mut s = Session::new(1, "向下滚动；等待 100", t).unwrap();
+        s.approve(1, 0, true, t).unwrap();
+        s.set_paused(1, 0, true, Snapshot::default(), true, t)
+            .unwrap();
+        assert!(s
+            .revise(1, 0, true, Snapshot::default(), "向下滚动", t)
+            .is_err());
+        let r = s
+            .revise(1, 0, true, Snapshot::default(), "等待 100", t)
+            .unwrap();
+        assert_eq!(r.step.kind, "wait");
     }
     #[test]
     fn successful_sequence() {

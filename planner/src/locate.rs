@@ -37,6 +37,25 @@ fn body(request: &Lookup) -> Result<Value, String> {
     {
         return Err("请填写定位目标并筛选 1–40 个具名控件".into());
     }
+    if request.entries.iter().any(|e| {
+        let name = e.name.to_lowercase();
+        [
+            "密码",
+            "密钥",
+            "验证码",
+            "password",
+            "passcode",
+            "api key",
+            "api_key",
+            "access token",
+            "bearer ",
+            "sk-",
+        ]
+        .iter()
+        .any(|term| name.contains(term))
+    }) {
+        return Err("候选名称可能包含敏感信息，请缩小筛选范围或改用本地搜索".into());
+    }
     let c = config()?;
     let rows: Vec<_> = request
         .entries
@@ -125,6 +144,12 @@ mod tests {
         assert_eq!(resolve(r#"{"index":2}"#, &r.entries), Ok(2));
         r.entries[0].name = "保存".into();
         assert_eq!(resolve(r#"{"index":2}"#, &r.entries), Ok(0));
+    }
+    #[test]
+    fn sensitive_label_is_not_sent() {
+        let mut r = example();
+        r.entries[0].name = "Password".into();
+        assert!(body(&r).unwrap_err().contains("敏感"));
     }
     #[test]
     fn bounded_text_only() {

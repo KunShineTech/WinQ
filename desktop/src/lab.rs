@@ -19,6 +19,13 @@ pub struct Lab {
     active: Mutex<Option<Session>>,
 }
 impl Lab {
+    pub fn halt(&self) {
+        if let Ok(mut guard) = self.active.lock() {
+            if let Some(task) = guard.as_mut() {
+                task.stop();
+            }
+        }
+    }
     fn with<T>(
         &self,
         window: &WebviewWindow,
@@ -45,6 +52,7 @@ pub async fn open_lab(window: WebviewWindow, input: String) -> Result<(), String
     if window.label() != "main" {
         return Err("仅可从工作台打开".into());
     }
+    crate::policy::require(&window, crate::policy::Feature::Lab)?;
     winq::notes::forecast(&winq::plan(&input)?)?;
     let app = window.app_handle();
     let state = app.state::<Lab>();
@@ -118,6 +126,7 @@ pub fn lab_approve(
     index: usize,
 ) -> Result<Step, String> {
     let focused = foreground(&window);
+    crate::policy::require(&window, crate::policy::Feature::Lab)?;
     state.with(&window, |s| s.approve(id, index, focused, Instant::now()))
 }
 #[tauri::command]
@@ -138,5 +147,35 @@ pub fn lab_stop(window: WebviewWindow, state: State<'_, Lab>) -> Result<(), Stri
     state.with(&window, |s| {
         s.stop();
         Ok(())
+    })
+}
+
+#[tauri::command]
+pub fn lab_pause(
+    window: WebviewWindow,
+    state: State<'_, Lab>,
+    id: u32,
+    index: usize,
+    actual: winq::notes::Snapshot,
+    paused: bool,
+) -> Result<Option<Review>, String> {
+    let focused = foreground(&window);
+    state.with(&window, |s| {
+        s.set_paused(id, index, focused, actual, paused, Instant::now())
+    })
+}
+
+#[tauri::command]
+pub fn lab_revise(
+    window: WebviewWindow,
+    state: State<'_, Lab>,
+    id: u32,
+    index: usize,
+    actual: winq::notes::Snapshot,
+    input: String,
+) -> Result<Review, String> {
+    let focused = foreground(&window);
+    state.with(&window, |s| {
+        s.revise(id, index, focused, actual, &input, Instant::now())
     })
 }

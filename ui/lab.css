@@ -19,3 +19,12 @@ section,article{padding:18px}
 #history{height:clamp(80px,18vh,190px)}
 #history li{display:block;padding:6px;font-size:13px;overflow-wrap:anywhere}
 #history li:last-child{color:#126958;background:#eff8f5}
+#progress{width:100%;height:8px;accent-color:#117661;margin:14px 0 8px}
+#taskState{align-self:flex-start}
+#suspend{margin-top:8px;color:#105a50}
+#review{margin-top:10px}
+#adjust{padding:12px;background:#eef7f3;border-radius:10px;margin-bottom:8px}
+#adjust pre{font:13px/1.5 Consolas,monospace;overflow:auto;max-height:84px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 12px}
+#afterPlan{height:104px;min-height:90px;width:100%;padding:8px;font-size:14px;line-height:1.4;margin:6px 0}
+#replaceTail{width:100%;background:#116552;color:white}
+#voiceTask{margin-top:8px;background:#e4f6ef;font-size:13px;color:#106354}

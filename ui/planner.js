@@ -1,6 +1,33 @@
 "use strict";
 const dialog = el("planner");
 let ollamaName="";
+const goalVersions=[];
+function resetContext(){
+  goalVersions.length=0;
+  el("followup").value="";
+  el("undoGoal").disabled=true;
+}
+function setGoal(text){
+  el("goal").value=text;
+  clearAttachment();
+  invalidateDraft("请核对完整目标，按需重新勾选附图。");
+}
+el("mergeGoal").onclick=()=>{
+  if(pendingId!==null || voiceId!==null)return;
+  const base=el("goal").value.trim(),extra=el("followup").value.trim();
+  if(!base || !extra)return invalidateDraft("请填写原目标和补充内容。");
+  const merged=base+"。最新补充（冲突处以此为准）："+extra;
+  if(merged.length>500 || goalVersions.length>=3)return invalidateDraft("目标上限 500 字，最多补充三次，请直接编辑目标。");
+  goalVersions.push(base);
+  setGoal(merged);
+  el("followup").value="";
+  el("undoGoal").disabled=false;
+};
+el("undoGoal").onclick=()=>{
+  if(pendingId!==null || voiceId!==null || !goalVersions.length)return;
+  setGoal(goalVersions.pop());
+  el("undoGoal").disabled=!goalVersions.length;
+};
 let lanConfig=null,configError="";
 let sequence=0, pendingId=null, candidate=null, expiryTimer;
 
@@ -16,6 +43,8 @@ function invalidateDraft(message="") {
 
 function optionsChanged() {
   invalidateDraft();
+  resetContext();
+  el("clarify").hidden=el("provider").value==="demo";
   const local=el("provider").value==="ollama";
   const lan=el("provider").value==="openai";
   el("voiceInfo").textContent=local || lan ? voiceHelp : "本地听写支持「记下」加内容或「浏览便签」。点击后开启麦克风。";
@@ -36,6 +65,8 @@ function optionsChanged() {
 function busyPlanner(on) {
   el("dictate").textContent=on?"打断并听写":"语音输入";
   for (const id of ["provider","goal","model","generate"]) el(id).disabled=on;
+  el("followup").disabled=el("mergeGoal").disabled=on;
+  el("undoGoal").disabled=on || !goalVersions.length;
   el("attach").disabled=on || !observed;
   el("cancelPlan").textContent=on?"取消请求":"关闭";
   el("generate").textContent=on?"生成中…":"生成候选计划";
@@ -43,6 +74,7 @@ function busyPlanner(on) {
 }
 
 function closePlanner() {
+  resetContext();
   stopVoice();
   const id=pendingId;
   pendingId=null;
@@ -114,6 +146,7 @@ function jpgFrame(region) {
 
 async function generatePlan() {
   if(pendingId!==null || voiceId!==null || !dialog.open) return;
+  if(el("followup").value.trim())return invalidateDraft("请先合并补充内容或清空补充框。");
   const goal=el("goal").value.trim();
   if(!goal) return invalidateDraft("请先填写目标。");
   const provider=el("provider").value;
@@ -164,7 +197,8 @@ el("openPlanner").onclick=async ()=>{
 };
 el("provider").onchange=optionsChanged;
 el("attach").oninput=()=>prepareAttachment();
-for(const id of ["goal","model"]) el(id).oninput=()=>invalidateDraft();
+el("followup").oninput=el("model").oninput=()=>invalidateDraft();
+el("goal").oninput=()=>{goalVersions.length=0;el("undoGoal").disabled=true;invalidateDraft()};
 dialog.querySelectorAll("[data-goal]").forEach(b=>b.onclick=()=>{
   el("goal").value=b.dataset.goal;
   invalidateDraft();
@@ -216,6 +250,7 @@ async function speakGoal(){
     if(voiceId!==id || !dialog.open)return;
     voiceId=null;
     voiceControls(false,"听写完成，请先核对文字。仅点击生成后才会提交目标。");
+    resetContext();
     el("goal").value=text;
     el("goal").focus();
   }catch(e){

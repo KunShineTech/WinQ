@@ -19,12 +19,12 @@ pub struct Voice {
 
 #[tauri::command]
 pub fn cancel_voice(window: WebviewWindow, state: State<'_, Voice>, id: u64) {
-    if window.label() == "main" {
+    if window.label() == "main" || window.label().starts_with("lab-") {
         state.canceled.fetch_max(id, Ordering::SeqCst);
     }
 }
 
-fn listen(cancel: impl Fn() -> bool, mode: &str, notes: bool) -> Result<String, String> {
+fn listen(cancel: impl Fn() -> bool, mode: &str, grammar: &str) -> Result<String, String> {
     if cancel() {
         return Err("已取消听写".into());
     }
@@ -40,8 +40,15 @@ fn listen(cancel: impl Fn() -> bool, mode: &str, notes: bool) -> Result<String, 
             include_str!("../voice.ps1"),
         ])
         .env("WINQ_VOICE_MODE", mode)
-        .env("WINQ_SPEECH_GRAMMAR", if notes { "notes" } else { "free" })
-        .env("WINQ_SYNTH_CASE", if notes { "note" } else { "meeting" })
+        .env("WINQ_SPEECH_GRAMMAR", grammar)
+        .env(
+            "WINQ_SYNTH_CASE",
+            match grammar {
+                "notes" => "note",
+                "task" => "task",
+                _ => "meeting",
+            },
+        )
         .creation_flags(0x08000000)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -59,6 +66,9 @@ fn listen(cancel: impl Fn() -> bool, mode: &str, notes: bool) -> Result<String, 
             }
             if let Some(status) = child.try_wait().map_err(|_| "听写进程异常")? {
                 if status.code() == Some(6) {
+                    if grammar == "task" {
+                        return Err("未确认暂停或恢复指令，请重试");
+                    }
                     return Err("未能确认指令，请说“记下”加内容或“浏览便签”");
                 }
                 if status.code() == Some(3) {
@@ -106,6 +116,36 @@ pub async fn dictate(
     if window.label() != "main" {
         return Err("仅工作台可启动听写".into());
     }
+    recognize(
+        window,
+        state,
+        smoke,
+        id,
+        if notes { "notes" } else { "free" },
+    )
+    .await
+}
+#[tauri::command]
+pub async fn task_voice(
+    window: WebviewWindow,
+    state: State<'_, Voice>,
+    smoke: State<'_, bool>,
+    id: u64,
+) -> Result<String, String> {
+    if !window.label().starts_with("lab-") {
+        return Err("仅测试窗口可用".into());
+    }
+    crate::policy::require(&window, crate::policy::Feature::Lab)?;
+    recognize(window, state, smoke, id, "task").await
+}
+async fn recognize(
+    window: WebviewWindow,
+    state: State<'_, Voice>,
+    smoke: State<'_, bool>,
+    id: u64,
+    grammar: &'static str,
+) -> Result<String, String> {
+    crate::policy::require(&window, crate::policy::Feature::Voice)?;
     if id == 0 || state.last.fetch_max(id, Ordering::SeqCst) >= id {
         return Err("听写请求已过期".into());
     }
@@ -122,7 +162,7 @@ pub async fn dictate(
                             != hwnd
                     })
         };
-        listen(stop, if fixture { "fixture" } else { "mic" }, notes)
+        listen(stop, if fixture { "fixture" } else { "mic" }, grammar)
     })
     .await
     .map_err(|_| "听写任务异常")?

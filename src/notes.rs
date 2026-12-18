@@ -127,7 +127,9 @@ pub struct Forecast {
 }
 
 pub fn forecast(steps: &[Step]) -> Result<Forecast, String> {
-    let mut state = Snapshot::default();
+    forecast_from(Snapshot::default(), steps)
+}
+pub(crate) fn forecast_from(mut state: Snapshot, steps: &[Step]) -> Result<Forecast, String> {
     for (index, step) in steps.iter().enumerate() {
         let old = state.clone();
         state

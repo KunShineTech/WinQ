@@ -106,3 +106,24 @@ ol{height:clamp(120px,20vh,280px)}
 #sendLookup,#askControl{background:#126956;color:white}
 #refreshControl,#askControl{font-size:13px;padding:7px 12px}
 #locateStatus{margin-bottom:8px}
+#pinStrip{margin-top:12px}
+#pins{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+#pins span{display:flex;border:1px solid #cde3db;border-radius:8px;overflow:hidden}
+#pins button,#pinWindow{font-size:13px;padding:7px 9px;color:#115843}
+#pins button{border-radius:0;max-width:150px;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+#accessPanel{width:min(490px,92vw);max-height:90vh;border:none;border-radius:16px;padding:22px;color:#193f39}
+#accessPanel::backdrop{background:#0d2e2d60}
+#features{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:15px 0}
+#features label{margin:0;padding:10px;background:#edf6f3;border-radius:9px}
+#features input{accent-color:#126955;margin-right:8px}
+#events{font:13px/1.6 Consolas,"Microsoft YaHei",monospace;height:150px;overflow:auto;background:#f3f6f5;padding:10px}
+#saveAccess{background:#126955;color:#fff}
+#lockAll{color:#a6351c;background:#fff0ea}
+#permissions,#lockAll,#clearEvents{padding:7px 12px;font-size:13px}
+.tools{flex-wrap:wrap}
+#ocrPanel{margin-top:8px;padding:10px;background:#edf4ff;border-radius:12px}
+#ocrRows{width:100%;font:inherit;max-width:100%;margin-top:6px;border:1px solid #adc3e2}
+#ocrInfo{overflow-wrap:anywhere;color:#254474}
+#textBox{position:absolute;outline:2px solid #3971d5;background:#247bff24;pointer-events:none}
+#closeOcr{padding:6px 10px;font-size:13px}
+#flows{width:min(540px,90vw);max-height:88vh;overflow:auto;border:0;border-radius:16px;padding:24px;color:#123d38}#flows textarea{width:100%;height:18vh}#flows p{font-size:13px;line-height:1.7}#flows select{max-width:72%}#flowResult{white-space:pre-wrap;overflow-wrap:anywhere;max-height:16vh;overflow:auto}#flows .actions{margin:12px 0}

@@ -36,6 +36,9 @@ function observationControls(active) {
   el("release").textContent=acquiring || !el("picker").hidden ? "取消采样" : "移除画面";
   el("capture").disabled=active || acquiring || !el("windows").value;
   el("inspect").disabled=el("watch").disabled=el("capture").disabled;
+  el("ocr").disabled=active || acquiring || !observed || !!reading;
+  el("pinWindow").disabled=active || acquiring || !inventory;
+  el("pins").querySelectorAll("button").forEach(b=>b.disabled=active || acquiring || !el("picker").hidden);
   el("askControl").disabled=active || acquiring || !inventory;
   el("refreshControl").disabled=active || acquiring || !selectedControl()?.name.trim();
   el("usePoint").disabled=active || acquiring || !selectedControl();
@@ -47,10 +50,11 @@ function observationControls(active) {
   el("recheck").hidden=!stale || blockedPlan;
   el("recheck").disabled=el("run").disabled;
   el("lab").disabled=el("run").disabled || blockedPlan || stale;
-  el("openPlanner").disabled=active || acquiring || !el("picker").hidden;
+  el("openFlows").disabled=el("openPlanner").disabled=active || acquiring || !el("picker").hidden;
 }
 
 function dropFrame() {
+  clearReading();
   clearControls();
   observed=null;
   const canvas=el("frame");
@@ -248,5 +252,5 @@ function initObservation() {
   window.addEventListener("pagehide",()=>{if(watchSession) stopWatch("窗口已关闭")});
   el("windows").onchange=()=>observationControls(running);
   el("release").onclick=cancelObservation;
-  new ResizeObserver(()=>{placeMarker(...marker);outlineControl()}).observe(el("board"));
+  new ResizeObserver(()=>{placeMarker(...marker);outlineControl();showLine()}).observe(el("board"));
 }

@@ -11,9 +11,19 @@
 <main>
 <section>
 <div class="row"><h2>单步审批</h2><small id="count">加载中</small></div>
+<progress id="progress" value="0" max="1" aria-label="已复核进度"></progress><small id="taskState">准备任务</small>
 <div id="review"><b id="verb">正在读取计划</b><div id="detail"></div><p id="effect"></p></div>
 <p role="status" id="message">每次只批准一个动作。</p>
 <button id="allow" disabled>批准本步</button>
+<div id="adjust" hidden>
+<small id="remainingBudget"></small>
+<p>原剩余步骤</p><pre id="beforePlan"></pre>
+<label for="afterPlan">调整后的剩余步骤</label>
+<textarea id="afterPlan" maxlength="2000" spellcheck="false"></textarea>
+<button id="replaceTail">校验并替换，返回审批</button>
+</div>
+<button id="voiceTask">本地语音 · 暂停或恢复</button>
+<button id="suspend" disabled>暂停任务</button>
 <button id="deny">拒绝并停止　Esc</button>
 <p id="ttl"></p>
 <footer>切换窗口或手动操作右侧控件会停止任务。关闭测试窗口后可重新开始。</footer>
